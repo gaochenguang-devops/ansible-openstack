@@ -1,0 +1,120 @@
+---
+- name: 创建 service 项目
+  shell: |
+    source /root/admin-openrc
+    openstack project show service || \
+    openstack project create --domain default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  register: service_project
+  changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  run_once: true
+
+- name: 创建 Neutron 用户
+  shell: |
+    source /root/admin-openrc
+    openstack user show neutron || \
+    openstack user create --domain default --password {{ neutron_password }} neutron
+  args:
+    executable: /bin/bash
+  register: neutron_user
+  changed_when: "'neutron' in neutron_user.stdout and 'id' in neutron_user.stdout"
+  run_once: true
+
+
+- name: 为 Neutron 用户分配 admin 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user neutron admin
+  args:
+    executable: /bin/bash
+  register: neutron_role
+  changed_when: false
+  failed_when: neutron_role.rc != 0 and 'already has role' not in neutron_role.stderr
+  run_once: true
+
+- name: 创建 Neutron 服务
+  shell: |
+    source /root/admin-openrc
+    openstack service show neutron || \
+    openstack service create --name neutron --description "OpenStack Networking Service" network
+  args:
+    executable: /bin/bash
+  register: neutron_service
+  changed_when: "'network' in neutron_service.stdout and 'id' in neutron_service.stdout"
+  run_once: true
+
+- name: 创建 Neutron 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service network --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne network public http://{{ api_endpoint }}:9696
+  args:
+    executable: /bin/bash
+  register: neutron_endpoint_public
+  changed_when: "'http' in neutron_endpoint_public.stdout"
+  run_once: true
+
+- name: 创建 Neutron 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service network --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne network internal http://{{ api_endpoint }}:9696
+  args:
+    executable: /bin/bash
+  register: neutron_endpoint_internal
+  changed_when: "'http' in neutron_endpoint_internal.stdout"
+  run_once: true
+
+- name: 创建 Neutron 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service network --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne network admin http://{{ api_endpoint }}:9696
+  args:
+    executable: /bin/bash
+  register: neutron_endpoint_admin
+  changed_when: "'http' in neutron_endpoint_admin.stdout"
+  run_once: true
+
+- name: 安装 Neutron 控制节点组件（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ neutron_controller_packages }}"
+  ignore_errors: yes
+  register: neutron_controller_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ neutron_controller_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Neutron（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 创建 ML2 插件软链接
+  file:
+    src: /etc/neutron/plugins/ml2/ml2_conf.ini
+    dest: /etc/neutron/plugin.ini
+    state: link
+
+- name: 同步 Neutron 数据库
+  command: su -s /bin/sh -c "neutron-db-manage --config-file /etc/neutron/neutron.conf --config-file /etc/neutron/plugins/ml2/ml2_conf.ini upgrade head" neutron
+  become: yes
+  run_once: true
+  when: neutron_is_controller | bool
+
+- name: 启动并启用 Neutron Server
+  systemd:
+    name: neutron-server
+    state: started
+    enabled: yes
+
+- name: 重启 Nova API 服务以识别 Neutron
+  systemd:
+    name: openstack-nova-api
+    state: restarted

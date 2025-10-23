@@ -1,0 +1,31 @@
+---
+# Glance 统一配置任务
+# 使用 ini_file 模块动态配置，避免模板覆盖问题
+
+- name: 部署 Glance 基础配置文件
+  template:
+    src: glance-base.conf.j2
+    dest: /etc/glance/glance-api.conf
+    owner: root
+    group: glance
+    mode: '0640'
+    force: no  # 不覆盖已存在的文件
+
+- name: 配置 Glance 选项
+  ini_file:
+    path: /etc/glance/glance-api.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ glance_common_config }}"
+  notify: restart glance
+
+- name: 显示配置完成信息
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Glance 配置完成"
+      - "=========================================="
+      - "OpenStack 版本: {{ openstack_release }}"
+      - "=========================================="

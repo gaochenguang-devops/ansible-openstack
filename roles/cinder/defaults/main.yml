@@ -1,0 +1,55 @@
+---
+# Cinder Role 默认变量
+
+# ==================== 基础配置 ====================
+# 所有版本通用的配置
+
+cinder_common_config_base:
+  # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'transport_url', value: 'rabbit://{{ rabbitmq_user }}:{{ rabbitmq_password }}@{{ api_endpoint }}:5672/' }
+  - { section: 'DEFAULT', option: 'my_ip', value: '{{ ansible_host }}' }
+  - { section: 'DEFAULT', option: 'enabled_backends', value: 'lvm' }
+  - { section: 'DEFAULT', option: 'glance_api_servers', value: '{{ glance_endpoint }}' }
+  
+  # [database] 段
+  - { section: 'database', option: 'connection', value: 'mysql+pymysql://cinder:{{ cinder_db_password }}@{{ api_endpoint }}/cinder' }
+  
+  # [keystone_authtoken] 段 - 基础认证配置
+  - { section: 'keystone_authtoken', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'keystone_authtoken', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'keystone_authtoken', option: 'auth_type', value: 'password' }
+  - { section: 'keystone_authtoken', option: 'project_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'user_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'project_name', value: 'service' }
+  - { section: 'keystone_authtoken', option: 'username', value: 'cinder' }
+  - { section: 'keystone_authtoken', option: 'password', value: '{{ cinder_password }}' }
+  
+  # [oslo_concurrency] 段
+  - { section: 'oslo_concurrency', option: 'lock_path', value: '/var/lib/cinder/tmp' }
+
+# ==================== 版本特定配置 ====================
+# 从 vars/versions/*.yml 加载
+# 最终配置 = cinder_common_config_base + cinder_version_common_config
+
+cinder_common_config: "{{ cinder_common_config_base + (cinder_version_common_config | default([])) }}"
+
+# ==================== 控制节点配置 ====================
+# 仅控制节点需要的配置
+
+cinder_controller_config_base: []
+
+# 最终配置 = cinder_controller_config_base + cinder_version_controller_config
+cinder_controller_config: "{{ cinder_controller_config_base + (cinder_version_controller_config | default([])) }}"
+
+# ==================== 存储节点配置 ====================
+# 仅存储节点需要的配置
+
+cinder_volume_config_base:
+  # [lvm] 段
+  - { section: 'lvm', option: 'volume_driver', value: 'cinder.volume.drivers.lvm.LVMVolumeDriver' }
+  - { section: 'lvm', option: 'volume_group', value: 'cinder-volumes' }
+  - { section: 'lvm', option: 'target_protocol', value: 'iscsi' }
+  - { section: 'lvm', option: 'target_helper', value: 'lioadm' }
+
+# 最终配置 = cinder_volume_config_base + cinder_version_volume_config
+cinder_volume_config: "{{ cinder_volume_config_base + (cinder_version_volume_config | default([])) }}"

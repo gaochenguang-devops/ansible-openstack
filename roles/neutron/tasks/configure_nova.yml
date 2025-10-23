@@ -1,0 +1,85 @@
+---
+# 配置 Nova 的 Neutron 集成
+# 在 Neutron 部署完成后执行，确保 Nova 能正确连接 Neutron
+# 使用 delegate_to 委托到 Nova 节点执行
+# 需要配置所有 Nova 节点（控制节点 + 计算节点）
+
+- name: 获取所有 Nova 节点列表
+  set_fact:
+    nova_all_hosts: "{{ (groups['controller'] | default([])) | union(groups['compute'] | default([])) | unique }}"
+  run_once: true
+
+- name: 显示将要配置的 Nova 节点
+  debug:
+    msg:
+      - "=========================================="
+      - "准备配置 Nova-Neutron 集成"
+      - "=========================================="
+      - "Nova 节点列表:"
+      - "{{ nova_all_hosts | join(', ') }}"
+      - "=========================================="
+  run_once: true
+  when: nova_all_hosts | length > 0
+
+- name: 配置 Nova 的 Neutron 集成（所有 Nova 节点）
+  ini_file:
+    path: /etc/nova/nova.conf
+    section: neutron
+    option: "{{ item.1.option }}"
+    value: "{{ item.1.value }}"
+    backup: yes
+  delegate_to: "{{ item.0 }}"
+  loop: "{{ nova_all_hosts | product(neutron_nova_config) | list }}"
+  when: nova_all_hosts | length > 0
+  vars:
+    neutron_nova_config:
+      - { option: 'auth_url', value: '{{ keystone_endpoint }}' }
+      - { option: 'auth_type', value: 'password' }
+      - { option: 'project_domain_name', value: 'Default' }
+      - { option: 'user_domain_name', value: 'Default' }
+      - { option: 'region_name', value: 'RegionOne' }
+      - { option: 'project_name', value: 'service' }
+      - { option: 'username', value: 'neutron' }
+      - { option: 'password', value: '{{ neutron_password }}' }
+      - { option: 'service_metadata_proxy', value: 'true' }
+      - { option: 'metadata_proxy_shared_secret', value: '{{ metadata_secret }}' }
+
+- name: 重启 Nova 控制节点服务
+  systemd:
+    name: "{{ item.1 }}"
+    state: restarted
+  delegate_to: "{{ item.0 }}"
+  loop: "{{ (groups['controller'] | default([])) | product(nova_controller_services) | list }}"
+  when: groups['controller'] | default([]) | length > 0
+  failed_when: false
+  vars:
+    nova_controller_services:
+      - openstack-nova-api
+      - openstack-nova-scheduler
+      - openstack-nova-conductor
+
+- name: 重启 Nova 计算节点服务
+  systemd:
+    name: openstack-nova-compute
+    state: restarted
+  delegate_to: "{{ item }}"
+  loop: "{{ nova_all_hosts }}"
+  when: nova_all_hosts | length > 0
+  failed_when: false
+
+- name: 显示 Nova-Neutron 集成配置完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Nova-Neutron 集成配置完成"
+      - "=========================================="
+      - "已在以下节点配置 Nova 的 [neutron] 段:"
+      - "{{ nova_all_hosts | join(', ') }}"
+      - ""
+      - "控制节点: {{ groups['controller'] | default([]) | join(', ') }}"
+      - "计算节点: {{ groups['compute'] | default([]) | join(', ') }}"
+      - ""
+      - "Nova 服务已重启"
+      - "=========================================="
+  run_once: true
+  when: nova_all_hosts | length > 0

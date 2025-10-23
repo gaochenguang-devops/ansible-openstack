@@ -1,0 +1,298 @@
+---
+- name: 创建 Nova 用户
+  shell: |
+    source /root/admin-openrc
+    openstack user show nova || \
+    openstack user create --domain default --password {{ nova_password }} nova
+  args:
+    executable: /bin/bash
+  register: nova_user
+  changed_when: "'nova' in nova_user.stdout and 'id' in nova_user.stdout"
+  run_once: true
+
+- name: 创建 service 项目
+  shell: |
+    source /root/admin-openrc
+    openstack project show service || \
+    openstack project create --domain default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  register: service_project
+  changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  run_once: true
+
+  
+- name: 为 Nova 用户分配 admin 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user nova admin
+  args:
+    executable: /bin/bash
+  register: nova_role
+  changed_when: false
+  failed_when: nova_role.rc != 0 and 'already has role' not in nova_role.stderr
+  run_once: true
+
+- name: 创建 Nova 服务
+  shell: |
+    source /root/admin-openrc
+    openstack service show nova || \
+    openstack service create --name nova --description "OpenStack Compute Service" compute
+  args:
+    executable: /bin/bash
+  register: nova_service
+  changed_when: "'compute' in nova_service.stdout and 'id' in nova_service.stdout"
+  run_once: true
+
+- name: 创建 Nova 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service compute --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne compute public http://{{ api_endpoint }}:8774/v2.1
+  args:
+    executable: /bin/bash
+  register: nova_endpoint_public
+  changed_when: "'http' in nova_endpoint_public.stdout"
+  run_once: true
+
+- name: 创建 Nova 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service compute --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne compute internal http://{{ api_endpoint }}:8774/v2.1
+  args:
+    executable: /bin/bash
+  register: nova_endpoint_internal
+  changed_when: "'http' in nova_endpoint_internal.stdout"
+  run_once: true
+
+- name: 创建 Nova 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service compute --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne compute admin http://{{ api_endpoint }}:8774/v2.1
+  args:
+    executable: /bin/bash
+  register: nova_endpoint_admin
+  changed_when: "'http' in nova_endpoint_admin.stdout"
+  run_once: true
+
+# 注意: Placement 数据库和用户已在 MariaDB 角色中创建，无需重复创建
+
+- name: 创建 Placement 用户
+  shell: |
+    source /root/admin-openrc
+    openstack user show placement || \
+    openstack user create --domain default --password {{ placement_password }} placement
+  args:
+    executable: /bin/bash
+  register: placement_user
+  changed_when: "'placement' in placement_user.stdout and 'id' in placement_user.stdout"
+  run_once: true
+
+- name: 为 Placement 用户分配 admin 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user placement admin
+  args:
+    executable: /bin/bash
+  register: placement_role
+  changed_when: false
+  failed_when: placement_role.rc != 0 and 'already has role' not in placement_role.stderr
+  run_once: true
+
+- name: 创建 Placement 服务
+  shell: |
+    source /root/admin-openrc
+    openstack service show placement || \
+    openstack service create --name placement --description "Placement API" placement
+  args:
+    executable: /bin/bash
+  register: placement_service
+  changed_when: "'placement' in placement_service.stdout and 'id' in placement_service.stdout"
+  run_once: true
+
+- name: 创建 Placement 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service placement --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne placement public http://{{ api_endpoint }}:8778
+  args:
+    executable: /bin/bash
+  register: placement_endpoint_public
+  changed_when: "'http' in placement_endpoint_public.stdout"
+  run_once: true
+
+- name: 创建 Placement 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service placement --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne placement internal http://{{ api_endpoint }}:8778
+  args:
+    executable: /bin/bash
+  register: placement_endpoint_internal
+  changed_when: "'http' in placement_endpoint_internal.stdout"
+  run_once: true
+
+- name: 创建 Placement 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service placement --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne placement admin http://{{ api_endpoint }}:8778
+  args:
+    executable: /bin/bash
+  register: placement_endpoint_admin
+  changed_when: "'http' in placement_endpoint_admin.stdout"
+  run_once: true
+
+- name: 安装 Nova 控制节点组件（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ nova_controller_packages }}"
+  ignore_errors: yes
+  register: nova_controller_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ nova_controller_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 安装 Placement API（Train+，逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ placement_packages }}"
+  when: 
+    - placement_packages is defined
+    - placement_packages | length > 0
+  ignore_errors: yes
+  register: placement_install_result
+
+- name: 显示 Placement 安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ placement_install_result.results | default([]) }}"
+  when: 
+    - placement_install_result is defined
+    - item.failed | default(false)
+  loop_control:
+    label: "{{ item.item | default('N/A') }}"
+
+- name: 创建 Placement 日志目录
+  file:
+    path: /var/log/placement
+    state: directory
+    owner: placement
+    group: placement
+    mode: '0755'
+  when: 
+    - placement_packages is defined
+    - placement_packages | length > 0
+
+- name: 配置 Nova（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 配置 Placement
+  template:
+    src: placement.conf.j2
+    dest: /etc/placement/placement.conf
+    owner: root
+    group: placement
+    mode: '0640'
+  when: 
+    - placement_packages is defined
+    - placement_packages | length > 0
+  notify: restart httpd
+
+- name: 配置 Placement API (httpd)
+  template:
+    src: 00-placement-api.conf.j2
+    dest: /etc/httpd/conf.d/00-placement-api.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart httpd
+
+- name: 同步 Placement 数据库
+  command: su -s /bin/sh -c "placement-manage db sync" placement
+  become: yes
+  run_once: true
+  when: 
+    - placement_packages is defined
+    - placement_packages | length > 0
+  ignore_errors: yes
+
+- name: 同步 Nova API 数据库
+  command: su -s /bin/sh -c "nova-manage api_db sync" nova
+  become: yes
+  run_once: true
+  when: nova_is_controller | bool
+
+- name: 注册 Cell0 数据库
+  command: su -s /bin/sh -c "nova-manage cell_v2 map_cell0" nova
+  become: yes
+  run_once: true
+  ignore_errors: yes
+  when: nova_is_controller | bool
+
+- name: 创建 Cell1
+  command: su -s /bin/sh -c "nova-manage cell_v2 create_cell --name=cell1 --verbose" nova
+  become: yes
+  run_once: true
+  register: cell1_create
+  failed_when: cell1_create.rc != 0 and 'already exists' not in cell1_create.stderr
+  ignore_errors: yes
+  when: nova_is_controller | bool
+
+- name: 同步 Nova 数据库
+  command: su -s /bin/sh -c "nova-manage db sync" nova
+  become: yes
+  run_once: true
+  when: nova_is_controller | bool
+
+- name: 验证 Cell0 和 Cell1 注册
+  command: su -s /bin/sh -c "nova-manage cell_v2 list_cells" nova
+  become: yes
+  run_once: true
+  register: cell_list
+  changed_when: false
+
+- name: 显示 Cell 列表
+  debug:
+    var: cell_list.stdout_lines
+
+- name: 启动并启用 Nova 控制节点服务
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - openstack-nova-api
+    - openstack-nova-scheduler
+    - openstack-nova-conductor
+    - openstack-nova-novncproxy
+
+- name: 重启 httpd 以加载 Placement API
+  systemd: 
+    name: httpd
+    state: restarted
+
+- name: 等待 Nova 服务启动
+  wait_for:
+    timeout: 10
+  delegate_to: localhost
+
+- name: 发现计算节点
+  command: su -s /bin/sh -c "nova-manage cell_v2 discover_hosts --verbose" nova
+  become: yes
+  run_once: true
+  register: discover_result
+  changed_when: false
+
+- name: 显示发现的计算节点
+  debug:
+    var: discover_result.stdout_lines

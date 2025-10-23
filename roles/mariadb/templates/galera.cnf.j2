@@ -1,0 +1,63 @@
+[galera]
+# Galera 集群配置
+
+# 启用 Galera
+wsrep_on=ON
+
+# Galera 提供者
+wsrep_provider=/usr/lib64/galera/libgalera_smm.so
+
+# 集群名称
+wsrep_cluster_name="{{ mariadb_cluster_name }}"
+
+# 集群地址
+wsrep_cluster_address="{{ mariadb_wsrep_cluster_address }}"
+
+# 节点地址
+wsrep_node_address="{{ ansible_host }}"
+
+# 节点名称
+wsrep_node_name="{{ inventory_hostname }}"
+
+# SST 方法（状态快照传输）
+wsrep_sst_method=rsync
+
+# SST 用户
+#wsrep_sst_auth={{ mariadb_replication_user }}:{{ mariadb_replication_password }}
+
+# 复制线程数
+wsrep_slave_threads=4
+
+# 认证非主键表
+wsrep_certify_nonPK=1
+
+# 最大行数
+wsrep_max_ws_rows=131072
+
+# 最大事务大小
+wsrep_max_ws_size=1073741824
+
+# 调试级别
+wsrep_debug=0
+
+# Galera 缓存配置
+wsrep_provider_options="gcache.size=512M; gcache.page_size=512M"
+
+# InnoDB 配置（集群必需）
+innodb_autoinc_lock_mode=2
+innodb_locks_unsafe_for_binlog=1
+innodb_flush_log_at_trx_commit=0
+
+# 二进制日志格式
+binlog_format=ROW
+
+# 默认存储引擎
+default_storage_engine=InnoDB
+
+# 字符集
+character-set-server=utf8
+collation-server=utf8_general_ci
+
+# 查询缓存（集群环境建议关闭）
+query_cache_size=0
+query_cache_type=0

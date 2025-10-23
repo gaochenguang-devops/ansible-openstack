@@ -1,0 +1,76 @@
+---
+# Cinder 部署入口 - 根据 cinder_role 选择部署模式
+# 支持 All-in-One 模式（控制节点和存储节点在同一台机器）
+
+- name: 自动检测节点角色（兼容旧版）
+  set_fact:
+    cinder_is_controller: "{{ 'controller' in group_names }}"
+    cinder_is_volume: "{{ 'storage' in group_names }}"
+  when: cinder_role is not defined
+
+- name: 手动指定角色模式
+  set_fact:
+    cinder_is_controller: "{{ cinder_role == 'controller' or cinder_role == 'all' }}"
+    cinder_is_volume: "{{ cinder_role == 'volume' or cinder_role == 'all' }}"
+  when: cinder_role is defined
+
+- name: 加载版本特定配置
+  include_vars: "versions/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 显示部署信息
+  debug:
+    msg:
+      - "=========================================="
+      - "Cinder 部署配置"
+      - "=========================================="
+      - "OpenStack 版本: {{ openstack_release }}"
+      - "部署模式:"
+      - "  控制节点: {{ cinder_is_controller }}"
+      - "  存储节点: {{ cinder_is_volume }}"
+      - "  All-in-One: {{ cinder_is_controller and cinder_is_volume }}"
+      - "=========================================="
+
+- name: 部署 Cinder 控制节点
+  include_tasks: controller.yml
+  when: cinder_is_controller | bool
+
+- name: 部署 Cinder 存储节点
+  include_tasks: storage.yml
+  when: cinder_is_volume | bool
+
+- name: Cinder 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Cinder 块存储服务部署完成！"
+      - "=========================================="
+      - "部署模式:"
+      - "  控制节点: {{ cinder_is_controller }}"
+      - "  存储节点: {{ cinder_is_volume }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack volume service list"
+      - "  openstack volume type list"
+      - "=========================================="
+
+- name: Cinder 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Cinder 块存储服务部署完成！"
+      - "=========================================="
+      - "部署模式:"
+      - "  控制节点: {{ cinder_is_controller }}"
+      - "  存储节点: {{ cinder_is_volume }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack volume service list"
+      - "  openstack volume type list"
+      - "=========================================="

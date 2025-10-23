@@ -1,0 +1,39 @@
+---
+# RabbitMQ 部署入口 - 根据 enable_ha 选择部署模式
+
+- name: 显示部署模式
+  debug:
+    msg: "RabbitMQ 部署模式: {{ '集群模式' if enable_ha else '单节点' }}"
+
+- name: 简单模式部署
+  include_tasks: standalone.yml
+  when: not enable_ha
+
+- name: 集群模式部署
+  include_tasks: cluster.yml
+  when: enable_ha
+
+- name: 确定 RabbitMQ 主机组
+  set_fact:
+    rabbitmq_group: "{{ 'rabbitmq' if 'rabbitmq' in groups else 'controller' }}"
+  run_once: true
+
+- name: 创建用户和权限
+  include_tasks: users.yml
+  when: inventory_hostname == groups[rabbitmq_group][0]
+
+- name: RabbitMQ 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ RabbitMQ 部署完成！"
+      - "=========================================="
+      - "部署模式: {{ '集群模式' if enable_ha else '单节点' }}"
+      - "监听地址: {{ ansible_host }}:5672"
+      - "管理界面: http://{{ ansible_host }}:15672"
+      - ""
+      - "验证命令:"
+      - "  systemctl status rabbitmq-server"
+      - "  rabbitmqctl status"
+      - "  rabbitmqctl list_users"
+      - "=========================================="

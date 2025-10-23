@@ -1,0 +1,40 @@
+---
+# Nova Train 版本特定配置
+
+# 版本特定的通用配置
+nova_version_common_config:
+  # Keystone 认证 - Train 使用 www_authenticate_uri
+  - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
+  
+  # Placement 配置 - Train 中 Placement 是独立服务
+  - { section: 'placement', option: 'region_name', value: 'RegionOne' }
+  - { section: 'placement', option: 'project_domain_name', value: 'Default' }
+  - { section: 'placement', option: 'project_name', value: 'service' }
+  - { section: 'placement', option: 'auth_type', value: 'password' }
+  - { section: 'placement', option: 'user_domain_name', value: 'Default' }
+  - { section: 'placement', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'placement', option: 'username', value: 'placement' }
+  - { section: 'placement', option: 'password', value: '{{ placement_password }}' }
+
+# 版本特定的控制节点配置
+nova_version_controller_config: []
+
+# 版本特定的计算节点配置
+nova_version_compute_config: []
+
+# Placement 独立服务配置（Train+）
+placement_version_config:
+  # Keystone 认证 - Train 使用 www_authenticate_uri
+  - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
+
+# Train 版本特性
+nova_version_features:
+  # Placement 已独立
+  placement_independent: true
+  # 使用 Python 3
+  python_version: 3
+
+# 需要移除的配置项（从旧版本升级时）
+nova_version_remove_config:
+  - { section: 'keystone_authtoken', option: 'auth_uri' }  # 已废弃
+  - { section: 'DEFAULT', option: 'nova_metadata_ip' }     # 已废弃

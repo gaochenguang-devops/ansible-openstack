@@ -1,0 +1,163 @@
+---
+- name: 加载版本特定配置
+  include_vars: "versions/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 安装 Keystone 和 Apache（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ keystone_packages }}"
+  ignore_errors: yes
+  register: keystone_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ keystone_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Keystone（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 同步 Keystone 数据库
+  command: su -s /bin/sh -c "keystone-manage db_sync" keystone
+  become: yes
+  run_once: true
+
+- name: 初始化 Fernet 密钥仓库
+  command: keystone-manage fernet_setup --keystone-user keystone --keystone-group keystone
+  args:
+    creates: /etc/keystone/fernet-keys/0
+
+- name: 初始化 Credential 密钥仓库
+  command: keystone-manage credential_setup --keystone-user keystone --keystone-group keystone
+  args:
+    creates: /etc/keystone/credential-keys/0
+
+- name: Bootstrap Keystone 服务
+  command: >
+    keystone-manage bootstrap --bootstrap-password {{ keystone_admin_password }}
+    --bootstrap-admin-url http://{{ api_endpoint }}:5000/v3/
+    --bootstrap-internal-url http://{{ api_endpoint }}:5000/v3/
+    --bootstrap-public-url http://{{ api_endpoint }}:5000/v3/
+    --bootstrap-region-id RegionOne
+  run_once: true
+  ignore_errors: yes
+
+- name: 配置 Apache ServerName
+  lineinfile:
+    path: /etc/httpd/conf/httpd.conf
+    regexp: '^#?ServerName'
+    line: "ServerName {{ ansible_hostname }}"
+  notify: restart httpd
+
+- name: 配置 Apache 监听地址（避免与 HAProxy 冲突）
+  lineinfile:
+    path: /etc/httpd/conf/httpd.conf
+    regexp: '^Listen\s+80'
+    line: "Listen {{ ansible_host }}:80"
+    backrefs: yes
+  notify: restart httpd
+
+- name: 创建 wsgi-keystone.conf 软链接
+  file:
+    src: /usr/share/keystone/wsgi-keystone.conf
+    dest: /etc/httpd/conf.d/wsgi-keystone.conf
+    state: link
+  ignore_errors: yes
+
+- name: 配置 Keystone WSGI 监听地址（避免与 HAProxy 冲突）
+  replace:
+    path: /usr/share/keystone/wsgi-keystone.conf
+    regexp: 'Listen 5000'
+    replace: "Listen {{ ansible_host }}:5000"
+  notify: restart httpd
+
+- name: 配置 Keystone WSGI VirtualHost 地址
+  replace:
+    path: /usr/share/keystone/wsgi-keystone.conf
+    regexp: '<VirtualHost \*:5000>'
+    replace: "<VirtualHost {{ ansible_host }}:5000>"
+  notify: restart httpd
+
+- name: 启动并启用 Apache 服务
+  systemd:
+    name: httpd
+    state: started
+    enabled: yes
+
+- name: 创建 admin-openrc 环境变量文件
+  template:
+    src: admin-openrc.j2
+    dest: /root/admin-openrc
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: 创建 demo 项目
+  shell: |
+    source /root/admin-openrc
+    openstack project show demo || \
+    openstack project create --domain default --description "Demo Project" demo
+  args:
+    executable: /bin/bash
+  register: demo_project
+  changed_when: "'demo' in demo_project.stdout and 'id' in demo_project.stdout"
+  run_once: true
+
+- name: 创建 demo 用户
+  shell: |
+    source /root/admin-openrc
+    openstack user show demo || \
+    openstack user create --domain default --password demo demo
+  args:
+    executable: /bin/bash
+  register: demo_user
+  changed_when: "'demo' in demo_user.stdout and 'id' in demo_user.stdout"
+  run_once: true
+
+- name: 创建 user 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role show user || \
+    openstack role create user
+  args:
+    executable: /bin/bash
+  register: user_role
+  changed_when: "'user' in user_role.stdout and 'id' in user_role.stdout"
+  run_once: true
+
+- name: 为 demo 用户分配 user 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project demo --user demo user
+  args:
+    executable: /bin/bash
+  register: role_assignment
+  changed_when: false
+  failed_when: role_assignment.rc != 0 and 'already has role' not in role_assignment.stderr
+  run_once: true
+
+- name: Keystone 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Keystone 认证服务部署完成！"
+      - "=========================================="
+      - "API 端点: {{ keystone_endpoint }}"
+      - "管理员密码: {{ keystone_admin_password }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack token issue"
+      - "  openstack user list"
+      - "  openstack project list"
+      - "=========================================="
+  run_once: true

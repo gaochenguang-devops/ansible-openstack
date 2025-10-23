@@ -1,0 +1,57 @@
+---
+# Cinder 统一配置任务
+# 使用 ini_file 模块动态配置，避免模板覆盖问题
+
+- name: 部署 Cinder 基础配置文件
+  template:
+    src: cinder-base.conf.j2
+    dest: /etc/cinder/cinder.conf
+    owner: root
+    group: cinder
+    mode: '0640'
+    force: no  # 不覆盖已存在的文件
+
+- name: 配置 Cinder 通用选项
+  ini_file:
+    path: /etc/cinder/cinder.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ cinder_common_config }}"
+  notify:
+    - restart cinder controller
+    - restart cinder storage
+
+- name: 配置 Cinder 控制节点选项
+  ini_file:
+    path: /etc/cinder/cinder.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ cinder_controller_config }}"
+  when: cinder_is_controller | bool
+  notify: restart cinder controller
+
+- name: 配置 Cinder 存储节点选项
+  ini_file:
+    path: /etc/cinder/cinder.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ cinder_volume_config }}"
+  when: cinder_is_volume | bool
+  notify: restart cinder storage
+
+- name: 显示配置完成信息
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Cinder 配置完成"
+      - "=========================================="
+      - "配置模式:"
+      - "  控制节点: {{ cinder_is_controller }}"
+      - "  存储节点: {{ cinder_is_volume }}"
+      - "=========================================="

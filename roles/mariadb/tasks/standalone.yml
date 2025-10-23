@@ -1,0 +1,41 @@
+---
+# MariaDB 单节点部署
+
+- name: 安装 MariaDB 和 Python MySQL 库
+  yum:
+    name:
+      - mariadb
+      - mariadb-server
+      - python2-PyMySQL
+    state: present
+
+- name: 配置 MariaDB
+  template:
+    src: openstack.cnf.j2
+    dest: /etc/my.cnf.d/openstack.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  register: mariadb_config
+
+- name: 启动并启用 MariaDB 服务
+  systemd:
+    name: mariadb
+    state: started
+    enabled: yes
+
+- name: 重启 MariaDB（如果配置文件变化）
+  systemd:
+    name: mariadb
+    state: restarted
+  when: mariadb_config.changed
+
+- name: 等待 MariaDB 启动
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 3306
+    delay: 2
+    timeout: 30
+
+- name: MariaDB 安全加固
+  include_tasks: secure.yml

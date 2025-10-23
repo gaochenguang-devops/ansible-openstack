@@ -1,0 +1,12 @@
+---
+# Keystone Victoria 版本特定配置
+
+# 版本特定的配置
+keystone_version_common_config: []
+
+# Victoria 版本特性
+keystone_version_features:
+  # Victoria 只支持 fernet token
+  token_provider: fernet
+  # Victoria 使用 Python 3
+  python_version: 3

@@ -1,0 +1,14 @@
+---
+# Glance Queens 版本特定配置
+
+# 版本特定的配置
+glance_version_common_config:
+  # Keystone 认证 - Queens 使用 auth_uri
+  - { section: 'keystone_authtoken', option: 'auth_uri', value: '{{ keystone_endpoint }}' }
+
+# Queens 版本特性
+glance_version_features:
+  # Queens 需要 glance-registry
+  registry_required: true
+  # Queens 使用 Python 2
+  python_version: 2

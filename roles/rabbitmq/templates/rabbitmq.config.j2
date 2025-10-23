@@ -1,0 +1,46 @@
+%% RabbitMQ 配置文件 (Erlang 格式)
+%% 监听本机管理网 IP
+
+[
+  {rabbit, [
+    %% AMQP 监听地址 - 绑定到本机管理网 IP
+    {tcp_listeners, [{"{{ ansible_host }}", 5672}]},
+    
+    %% 默认用户配置（允许远程访问）
+    {loopback_users, []},
+    
+    %% 心跳超时
+    {heartbeat, 60},
+    
+    %% 内存限制 (40%)
+    {vm_memory_high_watermark, 0.4},
+    
+    %% 磁盘空间限制 (2GB)
+    {disk_free_limit, 2147483648}{% if enable_ha | default(false) %},
+    
+    %% 集群名称
+    {cluster_name, <<"{{ rabbitmq_cluster_name }}">>},
+    
+    %% 集群分区处理策略
+    {cluster_partition_handling, autoheal}{% endif %}
+
+  ]},
+  
+  {kernel, [
+    %% Erlang 分布式通信端口（集群通信）
+    %% 绑定到本机管理网 IP
+    {inet_dist_use_interface, {{ '{' }}{{ ansible_host.split('.') | join(',') }}{{ '}' }}},
+    
+    %% 集群通信端口范围
+    {inet_dist_listen_min, 25672},
+    {inet_dist_listen_max, 25672}
+  ]},
+  
+  {rabbitmq_management, [
+    %% 管理界面监听地址（可选）
+    {listener, [
+      {port, 15672},
+      {ip, "{{ ansible_host }}"}
+    ]}
+  ]}
+].

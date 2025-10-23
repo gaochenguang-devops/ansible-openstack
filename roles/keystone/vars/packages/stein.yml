@@ -1,0 +1,9 @@
+---
+# Keystone Stein 版本软件包定义
+
+# Keystone 软件包
+keystone_packages:
+  - openstack-keystone
+  - httpd
+  - mod_wsgi
+

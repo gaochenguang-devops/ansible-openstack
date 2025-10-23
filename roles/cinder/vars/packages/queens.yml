@@ -1,0 +1,16 @@
+---
+# Cinder Queens 版本软件包定义
+
+# 控制节点软件包
+cinder_controller_packages:
+  - openstack-cinder
+  - python2-cinderclient  # Python 2
+
+# 存储节点软件包
+cinder_volume_packages:
+  - openstack-cinder
+  - targetcli
+  - python2-keystone
+  - lvm2
+  - device-mapper-persistent-data
+  - python2-cinderclient  # Python 2

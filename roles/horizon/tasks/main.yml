@@ -1,0 +1,67 @@
+---
+- name: 安装 Horizon Dashboard
+  yum:
+    name:
+      - openstack-dashboard
+    state: present
+
+- name: 配置 Horizon
+  template:
+    src: local_settings.j2
+    dest: /etc/openstack-dashboard/local_settings
+    owner: root
+    group: apache
+    mode: '0640'
+  notify: restart httpd
+
+- name: 配置 Apache for Horizon
+  template:
+    src: openstack-dashboard.conf.j2
+    dest: /etc/httpd/conf.d/openstack-dashboard.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart httpd
+
+- name: 确保 Apache 已启动
+  systemd:
+    name: httpd
+    state: started
+    enabled: yes
+
+- name: 创建 Horizon 会话目录
+  file:
+    path: /var/lib/openstack-dashboard
+    state: directory
+    owner: apache
+    group: apache
+    mode: '0755'
+
+- name: 显示 Horizon 访问信息
+  debug:
+    msg:
+      - "=========================================="
+      - "Horizon Dashboard 安装完成！"
+      - "=========================================="
+      - "访问地址: http://{{ api_endpoint }}/dashboard"
+      - "用户名: admin"
+      - "密码: {{ keystone_admin_password }}"
+      - "域: Default"
+      - "=========================================="
+  run_once: true
+
+- name: Horizon 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Horizon Dashboard 部署完成！"
+      - "=========================================="
+      - "访问地址: http://{{ api_endpoint }}/dashboard"
+      - "管理员账号: admin"
+      - "管理员密码: {{ keystone_admin_password }}"
+      - ""
+      - "验证命令:"
+      - "  systemctl status httpd"
+      - "  curl -I http://{{ api_endpoint }}/dashboard"
+      - "=========================================="
+  run_once: true

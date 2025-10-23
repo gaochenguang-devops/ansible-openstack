@@ -1,0 +1,17 @@
+---
+# Common Queens 版本软件包定义
+
+# 基础软件包
+common_base_packages:
+  - vim
+  - wget
+  - curl
+  - net-tools
+  - bash-completion
+  - chrony
+  - openstack-selinux
+
+# OpenStack 客户端（Python 2）
+common_openstack_packages:
+  - python-openstackclient  # Python 2
+  - python2-PyMySQL  # Python 2

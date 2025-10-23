@@ -1,0 +1,12 @@
+---
+# Keystone Queens 版本特定配置
+
+# 版本特定的配置
+keystone_version_common_config: []
+
+# Queens 版本特性
+keystone_version_features:
+  # Queens 支持 fernet 和 uuid token
+  token_provider: fernet
+  # Queens 使用 Python 2
+  python_version: 2

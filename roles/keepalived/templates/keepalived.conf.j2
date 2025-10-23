@@ -1,0 +1,42 @@
+! Keepalived 配置文件 - OpenStack 高可用
+! 虚拟路由器冗余协议 (VRRP)
+
+global_defs {
+    router_id {{ inventory_hostname }}
+    vrrp_skip_check_adv_addr
+    vrrp_strict
+    vrrp_garp_interval 0
+    vrrp_gna_interval 0
+}
+
+vrrp_script check_haproxy {
+    script "/etc/keepalived/check_haproxy.sh"
+    interval 2
+    weight 2
+}
+
+vrrp_instance VI_1 {
+    state {% if priority == 100 %}MASTER{% else %}BACKUP{% endif %}
+    
+    interface {{ vip_interface }}
+    virtual_router_id 51
+    priority {{ priority }}
+    advert_int 1
+    
+    authentication {
+        auth_type PASS
+        auth_pass openstack
+    }
+    
+    virtual_ipaddress {
+        {{ vip_address }}/24 dev {{ vip_interface }}
+    }
+    
+    track_script {
+        check_haproxy
+    }
+    
+    notify_master "/etc/keepalived/notify.sh MASTER"
+    notify_backup "/etc/keepalived/notify.sh BACKUP"
+    notify_fault "/etc/keepalived/notify.sh FAULT"
+}

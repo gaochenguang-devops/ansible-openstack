@@ -1,0 +1,36 @@
+---
+# Glance Role 默认变量
+
+# ==================== 基础配置 ====================
+# 所有版本通用的配置
+
+glance_common_config_base:
+  # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'bind_host', value: '0.0.0.0' }
+  
+  # [database] 段
+  - { section: 'database', option: 'connection', value: 'mysql+pymysql://glance:{{ glance_db_password }}@{{ api_endpoint }}/glance' }
+  
+  # [keystone_authtoken] 段 - 基础认证配置
+  - { section: 'keystone_authtoken', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'keystone_authtoken', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'keystone_authtoken', option: 'auth_type', value: 'password' }
+  - { section: 'keystone_authtoken', option: 'project_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'user_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'project_name', value: 'service' }
+  - { section: 'keystone_authtoken', option: 'username', value: 'glance' }
+  - { section: 'keystone_authtoken', option: 'password', value: '{{ glance_password }}' }
+  
+  # [paste_deploy] 段
+  - { section: 'paste_deploy', option: 'flavor', value: 'keystone' }
+  
+  # [glance_store] 段
+  - { section: 'glance_store', option: 'stores', value: 'file,http' }
+  - { section: 'glance_store', option: 'default_store', value: 'file' }
+  - { section: 'glance_store', option: 'filesystem_store_datadir', value: '/var/lib/glance/images/' }
+
+# ==================== 版本特定配置 ====================
+# 从 vars/versions/*.yml 加载
+# 最终配置 = glance_common_config_base + glance_version_common_config
+
+glance_common_config: "{{ glance_common_config_base + (glance_version_common_config | default([])) }}"

@@ -1,0 +1,6 @@
+---
+# Glance Stein 版本软件包定义
+
+# Glance 软件包
+glance_packages:
+  - openstack-glance  # 包含 glance-api 和 glance-registry

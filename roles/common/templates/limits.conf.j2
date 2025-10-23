@@ -1,0 +1,33 @@
+# /etc/security/limits.conf
+# OpenStack 系统资源限制优化配置
+# 由 Ansible 自动生成
+
+# 针对所有用户的默认限制
+* soft nofile 65536
+* hard nofile 65536
+* soft nproc 65536
+* hard nproc 65536
+* soft memlock unlimited
+* hard memlock unlimited
+
+# 针对 root 用户
+root soft nofile 65536
+root hard nofile 65536
+root soft nproc 65536
+root hard nproc 65536
+
+# OpenStack 服务用户
+nova soft nofile 65536
+nova hard nofile 65536
+neutron soft nofile 65536
+neutron hard nofile 65536
+cinder soft nofile 65536
+cinder hard nofile 65536
+glance soft nofile 65536
+glance hard nofile 65536
+keystone soft nofile 65536
+keystone hard nofile 65536
+rabbitmq soft nofile 65536
+rabbitmq hard nofile 65536
+mysql soft nofile 65536
+mysql hard nofile 65536

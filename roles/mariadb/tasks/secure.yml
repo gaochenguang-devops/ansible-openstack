@@ -1,0 +1,37 @@
+---
+# MariaDB 安全加固 - 设置 root 密码、删除匿名用户和测试数据库
+
+- name: 设置 MariaDB root 密码
+  mysql_user:
+    name: root
+    password: "{{ mysql_root_password }}"
+    host: localhost
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  register: set_root_password
+  until: set_root_password is succeeded
+  retries: 3
+  delay: 5
+
+- name: 删除匿名用户
+  mysql_user:
+    name: ''
+    host_all: yes
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: absent
+  ignore_errors: yes
+
+- name: 删除测试数据库
+  mysql_db:
+    name: test
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: absent
+  ignore_errors: yes
+
+- name: 显示安全加固完成
+  debug:
+    msg: "MariaDB 安全加固完成: root 密码已设置，匿名用户和测试数据库已删除"

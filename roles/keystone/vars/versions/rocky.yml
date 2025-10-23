@@ -1,0 +1,12 @@
+---
+# Keystone Rocky 版本特定配置
+
+# 版本特定的配置
+keystone_version_common_config: []
+
+# Rocky 版本特性
+keystone_version_features:
+  # Rocky 支持 fernet 和 uuid token
+  token_provider: fernet
+  # Rocky 使用 Python 2
+  python_version: 2

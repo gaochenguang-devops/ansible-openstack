@@ -1,0 +1,73 @@
+---
+# 基础设施层部署 Playbook
+# 部署负载均衡、数据库、消息队列、缓存等基础服务
+# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-infrastructure.yml
+
+- name: 配置基础环境
+  hosts: infrastructure
+  gather_facts: yes
+  tags: common
+  roles:
+    - common
+
+- name: 部署 HAProxy 负载均衡器
+  hosts: haproxy
+  gather_facts: yes
+  tags: haproxy
+  roles:
+    - haproxy
+
+- name: 部署 Keepalived 高可用
+  hosts: keepalived
+  gather_facts: yes
+  tags: keepalived
+  roles:
+    - keepalived
+
+- name: 部署 MariaDB 数据库集群
+  hosts: mariadb
+  gather_facts: yes
+  tags: mariadb
+  roles:
+    - mariadb
+
+- name: 部署 RabbitMQ 消息队列集群
+  hosts: rabbitmq
+  gather_facts: yes
+  tags: rabbitmq
+  roles:
+    - rabbitmq
+
+- name: 部署 Memcached 缓存服务
+  hosts: memcached
+  gather_facts: yes
+  tags: memcached
+  roles:
+    - memcached
+
+- name: 验证基础设施
+  hosts: haproxy[0]
+  gather_facts: no
+  tasks:
+    - name: 检查 VIP 状态
+      shell: ip addr show {{ vip_interface }} | grep {{ vip_address }}
+      register: vip_check
+      changed_when: false
+      failed_when: false
+
+    - name: 显示 VIP 状态
+      debug:
+        msg: "VIP {{ vip_address }} is {% if vip_check.rc == 0 %}UP{% else %}DOWN{% endif %}"
+
+    - name: 检查 HAProxy 状态
+      uri:
+        url: "http://{{ vip_address }}:{{ haproxy_stats_port }}/stats"
+        user: "{{ haproxy_stats_user }}"
+        password: "{{ haproxy_stats_password }}"
+        force_basic_auth: yes
+      register: haproxy_stats
+      failed_when: false
+
+    - name: 显示 HAProxy 状态
+      debug:
+        msg: "HAProxy is {% if haproxy_stats.status == 200 %}RUNNING{% else %}DOWN{% endif %}"

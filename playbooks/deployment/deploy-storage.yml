@@ -1,0 +1,45 @@
+---
+# 存储层部署 Playbook
+# 部署 Cinder Volume 存储节点
+# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-storage.yml
+
+- name: 配置基础环境
+  hosts: storage
+  gather_facts: yes
+  tags: common
+  roles:
+    - common
+
+- name: 部署 Cinder 存储节点
+  hosts: cinder_volume
+  gather_facts: yes
+  tags: cinder_volume
+  roles:
+    - role: cinder
+      cinder_role: volume
+
+- name: 验证存储节点
+  hosts: keystone[0]
+  gather_facts: no
+  tasks:
+    - name: 验证卷服务
+      shell: |
+        source /root/admin-openrc
+        openstack volume service list
+      register: volume_list
+      changed_when: false
+
+    - name: 显示卷服务列表
+      debug:
+        var: volume_list.stdout_lines
+
+    - name: 检查卷类型
+      shell: |
+        source /root/admin-openrc
+        openstack volume type list
+      register: volume_type
+      changed_when: false
+
+    - name: 显示卷类型
+      debug:
+        var: volume_type.stdout_lines

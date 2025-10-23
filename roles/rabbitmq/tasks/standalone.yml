@@ -1,0 +1,35 @@
+---
+# RabbitMQ 单节点部署
+
+- name: 安装 RabbitMQ
+  yum:
+    name: rabbitmq-server
+    state: present
+
+- name: 配置 RabbitMQ
+  template:
+    src: rabbitmq.config.j2
+    dest: /etc/rabbitmq/rabbitmq.config
+    owner: rabbitmq
+    group: rabbitmq
+    mode: '0644'
+  register: rabbitmq_config
+
+- name: 启动并启用 RabbitMQ 服务
+  systemd:
+    name: rabbitmq-server
+    state: started
+    enabled: yes
+
+- name: 重启 RabbitMQ（如果配置文件变化）
+  systemd:
+    name: rabbitmq-server
+    state: restarted
+  when: rabbitmq_config.changed
+
+- name: 等待 RabbitMQ 启动
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 5672
+    delay: 5
+    timeout: 60

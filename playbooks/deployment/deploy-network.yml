@@ -1,0 +1,45 @@
+---
+# 网络层部署 Playbook
+# 部署专用网络节点
+# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-network.yml
+
+- name: 配置基础环境
+  hosts: network
+  gather_facts: yes
+  tags: common
+  roles:
+    - common
+
+- name: 部署 Neutron 网络节点
+  hosts: neutron_network
+  gather_facts: yes
+  tags: neutron_network
+  roles:
+    - role: neutron
+      neutron_role: network
+
+- name: 验证网络节点
+  hosts: keystone[0]
+  gather_facts: no
+  tasks:
+    - name: 验证网络代理
+      shell: |
+        source /root/admin-openrc
+        openstack network agent list
+      register: agent_list
+      changed_when: false
+
+    - name: 显示网络代理列表
+      debug:
+        var: agent_list.stdout_lines
+
+    - name: 检查 L3 代理
+      shell: |
+        source /root/admin-openrc
+        openstack network agent list --agent-type l3
+      register: l3_agent
+      changed_when: false
+
+    - name: 显示 L3 代理
+      debug:
+        var: l3_agent.stdout_lines

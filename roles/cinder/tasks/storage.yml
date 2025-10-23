@@ -1,0 +1,84 @@
+---
+- name: 安装 Cinder 存储节点组件（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ cinder_volume_packages }}"
+  ignore_errors: yes
+  register: cinder_volume_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ cinder_volume_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Cinder（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 启动并启用 LVM 服务
+  systemd:
+    name: lvm2-lvmetad
+    state: started
+    enabled: yes
+
+- name: 检查 cinder-volumes VG 是否存在
+  shell: vgdisplay cinder-volumes
+  register: vg_exists
+  failed_when: false
+  changed_when: false
+
+- name: 创建物理卷 (如果使用回环设备)
+  block:
+    - name: 创建回环设备文件
+      command: dd if=/dev/zero of=/var/lib/cinder/cinder-volumes.img bs=1G count=20
+      args:
+        creates: /var/lib/cinder/cinder-volumes.img
+
+    - name: 设置回环设备
+      command: losetup -f /var/lib/cinder/cinder-volumes.img
+      when: vg_exists.rc != 0
+
+    - name: 获取回环设备名称
+      shell: "losetup -j /var/lib/cinder/cinder-volumes.img | awk -F: '{print $1}'"
+      register: loop_device
+      when: vg_exists.rc != 0
+
+    - name: 创建物理卷
+      command: pvcreate {{ loop_device.stdout }}
+      when: vg_exists.rc != 0 and loop_device.stdout is defined
+
+    - name: 创建卷组
+      command: vgcreate cinder-volumes {{ loop_device.stdout }}
+      when: vg_exists.rc != 0 and loop_device.stdout is defined
+  when: vg_exists.rc != 0 and cinder_storage_backend == 'lvm'
+
+- name: 配置 LVM 过滤器
+  lineinfile:
+    path: /etc/lvm/lvm.conf
+    regexp: '^\s*filter\s*='
+    line: '    filter = [ "a/sda/", "a/sdb/", "r/.*/"]'
+    insertafter: '^\s*# filter'
+  when: cinder_storage_backend == 'lvm'
+  notify: restart cinder storage
+
+- name: 启动并启用 target 服务
+  systemd:
+    name: target
+    state: started
+    enabled: yes
+
+- name: 启动并启用 Cinder Volume 服务
+  systemd:
+    name: openstack-cinder-volume
+    state: started
+    enabled: yes
+
+- name: 启动并启用 Cinder Backup 服务 (可选)
+  systemd:
+    name: openstack-cinder-backup
+    state: started
+    enabled: yes
+  when: cinder_enable_backup | default(false)

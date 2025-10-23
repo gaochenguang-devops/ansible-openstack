@@ -1,0 +1,32 @@
+---
+# 创建 RabbitMQ 用户和权限
+
+- name: 创建 OpenStack 用户
+  rabbitmq_user:
+    user: "{{ rabbitmq_user }}"
+    password: "{{ rabbitmq_password }}"
+    vhost: /
+    configure_priv: .*
+    read_priv: .*
+    write_priv: .*
+    tags: administrator
+    state: present
+
+- name: 删除 guest 用户
+  rabbitmq_user:
+    user: guest
+    state: absent
+  ignore_errors: yes
+
+- name: 启用 RabbitMQ 管理插件
+  rabbitmq_plugin:
+    names: rabbitmq_management
+    state: enabled
+  notify: restart rabbitmq
+
+- name: 等待管理插件启动
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 15672
+    delay: 5
+    timeout: 60

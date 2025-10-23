@@ -1,0 +1,176 @@
+---
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 配置主机名
+  hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: 配置 /etc/hosts
+  template:
+    src: hosts.j2
+    dest: /etc/hosts
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 禁用 SELinux
+  selinux:
+    state: disabled
+  register: selinux_result
+
+- name: 停止并禁用 firewalld
+  systemd:
+    name: firewalld
+    state: stopped
+    enabled: no
+  ignore_errors: yes
+
+- name: 配置 YUM 源 - 备份原有源
+  shell: |
+    mkdir -p /etc/yum.repos.d/backup
+    mv /etc/yum.repos.d/*.repo /etc/yum.repos.d/backup/ 2>/dev/null || true
+  args:
+    warn: false
+
+- name: 配置 CentOS Base 源
+  template:
+    src: CentOS-Base.repo.j2
+    dest: /etc/yum.repos.d/CentOS-Base.repo
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 配置 EPEL 源
+  template:
+    src: epel.repo.j2
+    dest: /etc/yum.repos.d/epel.repo
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 配置 OpenStack 源
+  template:
+    src: openstack.repo.j2
+    dest: /etc/yum.repos.d/openstack.repo
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 清理 YUM 缓存
+  command: yum clean all
+  args:
+    warn: false
+
+- name: 生成 YUM 缓存
+  command: yum makecache
+  args:
+    warn: false
+
+- name: 安装 EPEL 源
+  yum:
+    name: epel-release
+    state: present
+
+- name: 安装基础软件包（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ common_base_packages }}"
+  ignore_errors: yes
+  register: common_base_install_result
+
+- name: 显示安装失败的基础软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ common_base_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 安装 OpenStack 客户端和依赖（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ common_openstack_packages }}"
+  ignore_errors: yes
+  register: common_openstack_install_result
+
+- name: 显示安装失败的 OpenStack 软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ common_openstack_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 清理 YUM 缓存
+  command: yum clean all
+  args:
+    warn: false
+
+- name: 配置时区
+  timezone:
+    name: "{{ timezone }}"
+
+- name: 配置 Chrony NTP 服务
+  template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart chrony
+
+- name: 启动并启用 Chrony 服务
+  systemd:
+    name: chronyd
+    state: started
+    enabled: yes
+
+- name: 加载 br_netfilter 内核模块
+  modprobe:
+    name: br_netfilter
+    state: present
+
+- name: 确保 br_netfilter 模块开机自动加载
+  lineinfile:
+    path: /etc/modules-load.d/br_netfilter.conf
+    line: br_netfilter
+    create: yes
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 配置内核参数
+  sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: yes
+  loop:
+    - { name: 'net.ipv4.ip_forward', value: '1' }
+    - { name: 'net.ipv4.conf.all.rp_filter', value: '0' }
+    - { name: 'net.ipv4.conf.default.rp_filter', value: '0' }
+    - { name: 'net.bridge.bridge-nf-call-iptables', value: '1' }
+    - { name: 'net.bridge.bridge-nf-call-ip6tables', value: '1' }
+
+- name: 提示重启（如果 SELinux 状态改变）
+  debug:
+    msg: "SELinux 已禁用，建议重启系统使配置生效"
+  when: selinux_result.changed
+
+
+- name: 删除 EPEL 源（避免与 OpenStack 包冲突）
+  yum:
+    name: epel-release
+    state: absent
+
+- name: 删除 EPEL 源配置文件
+  file:
+    path: /etc/yum.repos.d/epel.repo
+    state: absent
+
+- name: 执行系统优化配置
+  include_tasks: system-tuning.yml

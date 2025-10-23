@@ -1,0 +1,47 @@
+---
+# Keepalived 高可用配置
+
+- name: 安装 Keepalived
+  yum:
+    name: keepalived
+    state: present
+
+- name: 配置 Keepalived
+  template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: yes
+  notify: restart keepalived
+
+- name: 创建 Keepalived 检查脚本
+  template:
+    src: check_haproxy.sh.j2
+    dest: /etc/keepalived/check_haproxy.sh
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: 启用 IP 转发
+  sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    sysctl_set: yes
+    state: present
+    reload: yes
+
+- name: 启用非本地 IP 绑定
+  sysctl:
+    name: net.ipv4.ip_nonlocal_bind
+    value: '1'
+    sysctl_set: yes
+    state: present
+    reload: yes
+
+- name: 启动并启用 Keepalived
+  systemd:
+    name: keepalived
+    state: started
+    enabled: yes

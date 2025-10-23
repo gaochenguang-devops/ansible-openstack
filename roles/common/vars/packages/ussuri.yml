@@ -1,0 +1,17 @@
+---
+# Common Ussuri 版本软件包定义
+
+# 基础软件包
+common_base_packages:
+  - vim
+  - wget
+  - curl
+  - net-tools
+  - bash-completion
+  - chrony
+  - openstack-selinux
+
+# OpenStack 客户端（Python 3）
+common_openstack_packages:
+  - python2-openstackclient  # Python 3
+  - python3-PyMySQL  # Python 3

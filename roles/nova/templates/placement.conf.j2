@@ -1,0 +1,19 @@
+[DEFAULT]
+debug = false
+
+[api]
+auth_strategy = keystone
+
+[keystone_authtoken]
+www_authenticate_uri = {{ keystone_endpoint }}
+auth_url = {{ keystone_endpoint }}
+memcached_servers = {{ memcached_servers }}
+auth_type = password
+project_domain_name = Default
+user_domain_name = Default
+project_name = service
+username = placement
+password = {{ placement_password }}
+
+[placement_database]
+connection = mysql+pymysql://placement:{{ placement_password }}@{{ api_endpoint }}/placement

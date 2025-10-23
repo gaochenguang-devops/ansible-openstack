@@ -1,0 +1,89 @@
+---
+# 系统优化配置任务
+
+- name: 配置系统资源限制（ulimit）
+  template:
+    src: limits.conf.j2
+    dest: /etc/security/limits.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: yes
+
+- name: 配置系统内核参数（sysctl）
+  template:
+    src: sysctl.conf.j2
+    dest: /etc/sysctl.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: yes
+
+- name: 应用 sysctl 配置
+  command: sysctl -p
+  register: sysctl_result
+  changed_when: false
+  failed_when: false
+
+- name: 显示 sysctl 应用结果
+  debug:
+    msg: "{{ sysctl_result.stdout_lines }}"
+  when: sysctl_result.stdout_lines is defined
+
+- name: 加载 nf_conntrack 模块
+  modprobe:
+    name: nf_conntrack
+    state: present
+  ignore_errors: yes
+
+- name: 配置 nf_conntrack 模块开机自动加载
+  lineinfile:
+    path: /etc/modules-load.d/nf_conntrack.conf
+    line: nf_conntrack
+    create: yes
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 禁用透明大页（Transparent Huge Pages）
+  shell: |
+    echo never > /sys/kernel/mm/transparent_hugepage/enabled
+    echo never > /sys/kernel/mm/transparent_hugepage/defrag
+  args:
+    warn: false
+  ignore_errors: yes
+
+- name: 配置禁用透明大页开机自动生效
+  lineinfile:
+    path: /etc/rc.local
+    line: "{{ item }}"
+    create: yes
+    mode: '0755'
+  loop:
+    - "echo never > /sys/kernel/mm/transparent_hugepage/enabled"
+    - "echo never > /sys/kernel/mm/transparent_hugepage/defrag"
+
+- name: 优化系统时钟源
+  shell: |
+    if [ -f /sys/devices/system/clocksource/clocksource0/current_clocksource ]; then
+      echo tsc > /sys/devices/system/clocksource/clocksource0/current_clocksource 2>/dev/null || true
+    fi
+  args:
+    warn: false
+  ignore_errors: yes
+
+- name: 显示系统优化完成信息
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ 系统优化配置完成"
+      - "=========================================="
+      - "已优化项目:"
+      - "  - 资源限制（ulimit）"
+      - "  - 内核参数（sysctl）"
+      - "  - 网络连接跟踪"
+      - "  - 透明大页"
+      - "  - 系统时钟源"
+      - "=========================================="
+      - "⚠️  部分优化需要重启系统后生效"
+      - "=========================================="

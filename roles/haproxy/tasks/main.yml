@@ -1,0 +1,32 @@
+---
+# HAProxy 负载均衡器部署
+
+- name: 安装 HAProxy
+  yum:
+    name: haproxy
+    state: present
+
+- name: 配置 HAProxy
+  template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    owner: root
+    group: root
+    mode: '0644'
+    backup: yes
+  notify: restart haproxy
+
+- name: 配置 HAProxy 日志
+  template:
+    src: haproxy-rsyslog.conf.j2
+    dest: /etc/rsyslog.d/haproxy.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart rsyslog
+
+- name: 启动并启用 HAProxy
+  systemd:
+    name: haproxy
+    state: started
+    enabled: yes

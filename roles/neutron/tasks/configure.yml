@@ -1,0 +1,72 @@
+---
+# Neutron 统一配置任务
+# 使用 ini_file 模块动态配置，避免模板覆盖问题
+
+- name: 部署 Neutron 基础配置文件
+  template:
+    src: neutron-base.conf.j2
+    dest: /etc/neutron/neutron.conf
+    owner: root
+    group: neutron
+    mode: '0640'
+    force: no  # 不覆盖已存在的文件
+
+- name: 配置 Neutron 通用选项
+  ini_file:
+    path: /etc/neutron/neutron.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ neutron_common_config }}"
+  notify:
+    - restart neutron controller
+    - restart neutron network
+    - restart neutron compute
+
+- name: 配置 Neutron 控制节点选项
+  ini_file:
+    path: /etc/neutron/neutron.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ neutron_controller_config }}"
+  when: neutron_is_controller | bool
+  notify: restart neutron controller
+
+- name: 配置 Neutron 计算节点选项
+  ini_file:
+    path: /etc/neutron/neutron.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ neutron_compute_config }}"
+  when: neutron_is_compute | bool
+  notify: restart neutron compute
+
+- name: 配置 ML2 插件
+  ini_file:
+    path: /etc/neutron/plugins/ml2/ml2_conf.ini
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ neutron_ml2_config }}"
+  notify:
+    - restart neutron controller
+    - restart neutron network
+    - restart neutron compute
+
+- name: 显示配置完成信息
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Neutron 配置完成"
+      - "=========================================="
+      - "配置模式:"
+      - "  控制节点: {{ neutron_is_controller }}"
+      - "  计算节点: {{ neutron_is_compute }}"
+      - "  网络节点: {{ neutron_is_network }}"
+      - "=========================================="

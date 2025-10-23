@@ -1,0 +1,100 @@
+---
+# Nova Role 默认变量
+
+# ==================== 基础配置 ====================
+# 所有版本通用的配置
+
+nova_common_config_base:
+  # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'enabled_apis', value: 'osapi_compute,metadata' }
+  - { section: 'DEFAULT', option: 'transport_url', value: 'rabbit://{{ rabbitmq_user }}:{{ rabbitmq_password }}@{{ api_endpoint }}:5672/' }
+  - { section: 'DEFAULT', option: 'my_ip', value: '{{ ansible_host }}' }
+  - { section: 'DEFAULT', option: 'use_neutron', value: 'true' }
+  - { section: 'DEFAULT', option: 'firewall_driver', value: 'nova.virt.firewall.NoopFirewallDriver' }
+  
+  # [api] 段
+  - { section: 'api', option: 'auth_strategy', value: 'keystone' }
+  
+  # [keystone_authtoken] 段 - 基础认证配置
+  - { section: 'keystone_authtoken', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'keystone_authtoken', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'keystone_authtoken', option: 'auth_type', value: 'password' }
+  - { section: 'keystone_authtoken', option: 'project_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'user_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'project_name', value: 'service' }
+  - { section: 'keystone_authtoken', option: 'username', value: 'nova' }
+  - { section: 'keystone_authtoken', option: 'password', value: '{{ nova_password }}' }
+  
+  # [vnc] 段
+  - { section: 'vnc', option: 'enabled', value: 'true' }
+  - { section: 'vnc', option: 'server_listen', value: '0.0.0.0' }
+  - { section: 'vnc', option: 'server_proxyclient_address', value: '$my_ip' }
+  - { section: 'vnc', option: 'novncproxy_base_url', value: 'http://{{ api_endpoint }}:6080/vnc_auto.html' }
+  
+  # [glance] 段
+  - { section: 'glance', option: 'api_servers', value: '{{ glance_endpoint }}' }
+  
+  # [oslo_concurrency] 段
+  - { section: 'oslo_concurrency', option: 'lock_path', value: '/var/lib/nova/tmp' }
+  
+  # [neutron] 段 - 由 Neutron role 负责配置
+  # 在 Neutron 部署完成后，Neutron role 会配置 Nova 的 Neutron 集成
+  
+  # [cinder] 段
+  - { section: 'cinder', option: 'os_region_name', value: 'RegionOne' }
+
+# ==================== 版本特定配置 ====================
+# 从 vars/versions/*.yml 加载
+# 最终配置 = nova_common_config_base + nova_version_common_config
+
+nova_common_config: "{{ nova_common_config_base + (nova_version_common_config | default([])) }}"
+
+# ==================== 控制节点配置 ====================
+# 仅控制节点需要的配置
+
+nova_controller_config_base:
+  # [database] 段
+  - { section: 'database', option: 'connection', value: 'mysql+pymysql://nova:{{ nova_db_password }}@{{ api_endpoint }}/nova' }
+  
+  # [api_database] 段
+  - { section: 'api_database', option: 'connection', value: 'mysql+pymysql://nova:{{ nova_db_password }}@{{ api_endpoint }}/nova_api' }
+  
+  # [scheduler] 段
+  - { section: 'scheduler', option: 'discover_hosts_in_cells_interval', value: '300' }
+
+# 最终配置 = nova_controller_config_base + nova_version_controller_config
+nova_controller_config: "{{ nova_controller_config_base + (nova_version_controller_config | default([])) }}"
+
+# ==================== 计算节点配置 ====================
+# 仅计算节点需要的配置
+
+nova_compute_config_base:
+  # [libvirt] 段
+  - { section: 'libvirt', option: 'virt_type', value: 'kvm' }
+  - { section: 'libvirt', option: 'cpu_mode', value: 'host-passthrough' }
+
+# 最终配置 = nova_compute_config_base + nova_version_compute_config
+nova_compute_config: "{{ nova_compute_config_base + (nova_version_compute_config | default([])) }}"
+
+# ==================== Placement 配置（Train+ 独立服务）====================
+# 仅 Train+ 版本需要
+
+placement_config_base:
+  # [placement_database] 段
+  - { section: 'placement_database', option: 'connection', value: 'mysql+pymysql://placement:{{ placement_db_password }}@{{ api_endpoint }}/placement' }
+  
+  # [api] 段
+  - { section: 'api', option: 'auth_strategy', value: 'keystone' }
+  
+  # [keystone_authtoken] 段
+  - { section: 'keystone_authtoken', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'keystone_authtoken', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'keystone_authtoken', option: 'auth_type', value: 'password' }
+  - { section: 'keystone_authtoken', option: 'project_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'user_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'project_name', value: 'service' }
+  - { section: 'keystone_authtoken', option: 'username', value: 'placement' }
+  - { section: 'keystone_authtoken', option: 'password', value: '{{ placement_password }}' }
+
+# 最终配置 = placement_config_base + placement_version_config
+placement_config: "{{ placement_config_base + (placement_version_config | default([])) }}"

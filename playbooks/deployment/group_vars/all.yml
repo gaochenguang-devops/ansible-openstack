@@ -1,0 +1,209 @@
+---
+# ============================================================
+# OpenStack 自动化部署配置文件
+# ============================================================
+# 
+# 本文件包含简单部署和高可用部署两种模式的配置
+# 请根据部署模式修改相应的配置项
+#
+# ============================================================
+
+# ==================== 部署模式选择 ====================
+# 
+# 简单部署模式 (enable_ha: false)
+#   - 适用场景: 测试、开发、学习环境
+#   - 最小配置: 1-3 节点
+#   - 部署命令: ansible-playbook playbooks/deployment/site.yml
+#
+# 高可用部署模式 (enable_ha: true)
+#   - 适用场景: 生产环境
+#   - 最小配置: 18+ 节点
+#   - 部署命令: ansible-playbook -i inventory/hosts.ha playbooks/deployment/site-ha.yml
+#
+# ============================================================
+
+enable_ha: false  # 🔧 必须修改: false=简单部署, true=高可用部署
+
+# ============================================================
+# 【必须修改】所有部署模式都需要修改的配置
+# ============================================================
+
+# 1. OpenStack 版本
+openstack_release: train  # 🔧 必须修改: queens, rocky, stein, train, ussuri, victoria, wallaby
+
+# 2. 网络配置
+# 管理网络 - OpenStack 服务间通信
+management_network: "192.168.10.0/24"
+management_interface: "ens36"  # 🔧 必须修改: 管理网卡名称
+
+# 业务网络 - 虚拟机访问外网
+provider_network: "192.168.200.0/24"
+provider_interface: "ens33"  # 🔧 必须修改: 业务网卡名称
+provider_gateway: "192.168.200.2"  # 🔧 必须修改: 外网网关
+
+# 租户网络 - 虚拟机间通信
+overlay_network: "10.0.0.0/24"
+overlay_interface: "{{ provider_interface }}"
+
+# 3. 服务密码（强烈建议修改）
+mysql_root_password: "openstack_db_pass"  # 🔧 强烈建议修改
+rabbitmq_password: "openstack_rabbit_pass"  # 🔧 强烈建议修改
+keystone_admin_password: "admin_pass"  # 🔧 强烈建议修改
+
+# ============================================================
+# 【高可用模式必须修改】仅高可用部署需要修改的配置
+# ============================================================
+
+# VIP 配置（虚拟 IP）
+vip_address: "192.168.10.100"  # 🔧 高可用必须修改: VIP 地址，必须在管理网络段内且未被使用
+vip_interface: "{{ management_interface }}"
+vip_netmask: "24"
+
+# Keepalived 配置
+keepalived_router_id: 51  # 🔧 高可用必须修改: VRRP 路由器 ID，同一网络内必须唯一
+keepalived_auth_pass: "openstack"  # 🔧 高可用必须修改: VRRP 认证密码
+keepalived_check_interval: 2
+keepalived_master_priority: 100
+keepalived_backup_priority: 90
+
+# HAProxy 配置
+haproxy_stats_port: 8888
+haproxy_stats_user: "admin"  # 🔧 高可用建议修改
+haproxy_stats_password: "admin"  # 🔧 高可用建议修改
+haproxy_maxconn: 4000
+haproxy_timeout_connect: "10s"
+haproxy_timeout_client: "1m"
+haproxy_timeout_server: "1m"
+
+# MariaDB 集群配置
+mariadb_cluster_name: "openstack_cluster"
+mariadb_replication_user: "repl"
+mariadb_replication_password: "repl_pass"  # 🔧 高可用建议修改
+mariadb_wsrep_cluster_address: "gcomm://{% if 'mariadb' in groups %}{% for host in groups['mariadb'] %}{{ hostvars[host]['ansible_host'] }}{% if not loop.last %},{% endif %}{% endfor %}{% else %}{{ hostvars[groups['controller'][0]]['ansible_host'] }}{% endif %}"
+
+# RabbitMQ 集群配置
+rabbitmq_cluster_name: "openstack_rabbit"
+rabbitmq_erlang_cookie: "CHANGEME_ERLANG_COOKIE_12345678"  # 🔧 高可用必须修改: 所有节点必须相同
+rabbitmq_cluster_partition_handling: "autoheal"
+
+# Memcached 集群配置（自动检测主机组）
+memcached_cluster: "{% if 'memcached' in groups %}{% for host in groups['memcached'] %}{{ hostvars[host]['ansible_host'] }}:11211{% if not loop.last %},{% endif %}{% endfor %}{% else %}{{ hostvars[groups['controller'][0]]['ansible_host'] }}:11211{% endif %}"
+
+# ============================================================
+# 【可选修改】OpenStack 服务配置
+# ============================================================
+
+# 数据库密码
+keystone_db_password: "keystone_db_pass"
+glance_db_password: "glance_db_pass"
+nova_db_password: "nova_db_pass"
+neutron_db_password: "neutron_db_pass"
+cinder_db_password: "cinder_db_pass"
+
+# 服务用户密码
+glance_password: "glance_pass"
+nova_password: "nova_pass"
+placement_password: "placement_pass"
+neutron_password: "neutron_pass"
+metadata_secret: "metadata_secret"
+cinder_password: "cinder_pass"
+
+# Horizon 配置
+horizon_secret_key: "horizon_secret_key_change_me"
+
+# Cinder 存储配置
+cinder_storage_backend: "lvm"  # 可选: lvm, nfs, ceph
+cinder_enable_backup: false
+
+# ============================================================
+# 【自动配置】以下配置一般不需要修改
+# ============================================================
+
+# 控制节点 IP（自动从 inventory 获取）
+controller_ip: "{{ hostvars[groups['controller'][0]]['ansible_host'] }}"
+
+# 服务端点（自动根据 enable_ha 切换）
+api_endpoint: "{{ vip_address if enable_ha else controller_ip }}"
+
+# MySQL 监听地址（自动使用本机 IP）
+mysql_bind_address: "{{ ansible_host }}"
+
+# RabbitMQ 配置
+rabbitmq_user: "openstack"
+
+# Memcached 配置（自动根据 enable_ha 切换）
+memcached_servers: "{{ memcached_cluster if enable_ha else controller_ip + ':11211' }}"
+
+# 服务端点 URL
+keystone_endpoint: "http://{{ api_endpoint }}:5000/v3"
+glance_endpoint: "http://{{ api_endpoint }}:9292"
+nova_endpoint: "http://{{ api_endpoint }}:8774/v2.1"
+placement_endpoint: "http://{{ api_endpoint }}:8778"
+neutron_endpoint: "http://{{ api_endpoint }}:9696"
+cinder_endpoint: "http://{{ api_endpoint }}:8776/v3"
+horizon_endpoint: "http://{{ api_endpoint }}"
+
+# 时区配置
+timezone: "Asia/Shanghai"
+
+# NTP 服务器
+ntp_servers:
+  - "ntp.aliyun.com"
+  - "ntp1.aliyun.com"
+
+# YUM 仓库配置
+centos_mirror: "https://mirrors.aliyun.com"
+epel_mirror: "https://mirrors.aliyun.com/epel"
+
+# 版本映射（不需要修改）
+openstack_release_rpm_version:
+  queens: "queens"
+  rocky: "rocky"
+  stein: "stein"
+  train: "train"
+  ussuri: "ussuri"
+  victoria: "victoria"
+  wallaby: "wallaby"
+
+# Ceph 版本映射（不需要修改）
+ceph_release_mapping:
+  queens: "luminous"
+  rocky: "luminous"
+  stein: "nautilus"
+  train: "nautilus"
+  ussuri: "octopus"
+  victoria: "octopus"
+  wallaby: "pacific"
+
+ceph_release: "{{ ceph_release_mapping[openstack_release] }}"
+
+# ============================================================
+# 配置检查清单
+# ============================================================
+#
+# 简单部署模式 (enable_ha: false):
+#   ✅ enable_ha = false
+#   ✅ openstack_release
+#   ✅ management_interface
+#   ✅ provider_interface
+#   ✅ provider_gateway
+#   ✅ mysql_root_password
+#   ✅ rabbitmq_password
+#   ✅ keystone_admin_password
+#
+# 高可用部署模式 (enable_ha: true):
+#   ✅ enable_ha = true
+#   ✅ openstack_release
+#   ✅ management_interface
+#   ✅ provider_interface
+#   ✅ provider_gateway
+#   ✅ vip_address ⭐
+#   ✅ keepalived_router_id ⭐
+#   ✅ keepalived_auth_pass ⭐
+#   ✅ rabbitmq_erlang_cookie ⭐
+#   ✅ mysql_root_password
+#   ✅ rabbitmq_password
+#   ✅ keystone_admin_password
+#   ✅ haproxy_stats_password
+#
+# ============================================================

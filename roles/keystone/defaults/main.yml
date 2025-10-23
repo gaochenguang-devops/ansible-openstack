@@ -1,0 +1,23 @@
+---
+# Keystone Role 默认变量
+
+# ==================== 基础配置 ====================
+# 所有版本通用的配置
+
+keystone_common_config_base:
+  # [database] 段
+  - { section: 'database', option: 'connection', value: 'mysql+pymysql://keystone:{{ keystone_db_password }}@{{ api_endpoint }}/keystone' }
+  
+  # [token] 段
+  - { section: 'token', option: 'provider', value: 'fernet' }
+  
+  # [cache] 段
+  - { section: 'cache', option: 'enabled', value: 'true' }
+  - { section: 'cache', option: 'backend', value: 'oslo_cache.memcache_pool' }
+  - { section: 'cache', option: 'memcache_servers', value: '{{ memcached_servers }}' }
+
+# ==================== 版本特定配置 ====================
+# 从 vars/versions/*.yml 加载
+# 最终配置 = keystone_common_config_base + keystone_version_common_config
+
+keystone_common_config: "{{ keystone_common_config_base + (keystone_version_common_config | default([])) }}"

@@ -1,0 +1,14 @@
+---
+# Cinder Wallaby 版本软件包定义
+
+# 控制节点软件包
+cinder_controller_packages:
+  - openstack-cinder
+
+# 存储节点软件包
+cinder_volume_packages:
+  - openstack-cinder
+  - targetcli
+  - python3-keystone
+  - lvm2
+  - device-mapper-persistent-data

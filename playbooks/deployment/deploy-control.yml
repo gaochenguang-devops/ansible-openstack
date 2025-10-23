@@ -1,0 +1,71 @@
+---
+# 控制层部署 Playbook
+# 部署 OpenStack 控制服务（Keystone, Glance, Nova Controller, Neutron Controller, Cinder Controller, Horizon）
+# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-control.yml
+
+- name: 配置基础环境
+  hosts: controller
+  gather_facts: yes
+  tags: common
+  roles:
+    - common
+
+- name: 部署 Keystone 认证服务
+  hosts: keystone
+  gather_facts: yes
+  tags: keystone
+  roles:
+    - keystone
+
+- name: 部署 Glance 镜像服务
+  hosts: glance
+  gather_facts: yes
+  tags: glance
+  roles:
+    - glance
+
+- name: 部署 Nova 控制节点
+  hosts: nova_controller
+  gather_facts: yes
+  tags: nova_controller
+  roles:
+    - role: nova
+      nova_role: controller
+
+- name: 部署 Neutron 控制节点
+  hosts: neutron_controller
+  gather_facts: yes
+  tags: neutron_controller
+  roles:
+    - role: neutron
+      neutron_role: controller
+
+- name: 部署 Cinder 控制节点
+  hosts: cinder_controller
+  gather_facts: yes
+  tags: cinder_controller
+  roles:
+    - role: cinder
+      cinder_role: controller
+
+- name: 部署 Horizon 仪表板
+  hosts: horizon
+  gather_facts: yes
+  tags: horizon
+  roles:
+    - horizon
+
+- name: 验证控制层服务
+  hosts: keystone[0]
+  gather_facts: no
+  tasks:
+    - name: 验证 OpenStack 服务
+      shell: |
+        source /root/admin-openrc
+        openstack service list
+      register: service_list
+      changed_when: false
+
+    - name: 显示服务列表
+      debug:
+        var: service_list.stdout_lines

@@ -1,0 +1,13 @@
+---
+# Neutron Ussuri 版本特定配置
+
+# 版本特定的通用配置
+neutron_version_common_config:
+  # Keystone 认证 - Ussuri 使用 www_authenticate_uri
+  - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
+
+# 版本特定的控制节点配置
+neutron_version_controller_config: []
+
+# 版本特定的计算节点配置
+neutron_version_compute_config: []

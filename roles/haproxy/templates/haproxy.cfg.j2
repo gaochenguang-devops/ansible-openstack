@@ -1,0 +1,230 @@
+#---------------------------------------------------------------------
+# HAProxy 配置文件 - OpenStack 高可用负载均衡
+#---------------------------------------------------------------------
+
+global
+    log         127.0.0.1 local2
+    chroot      /var/lib/haproxy
+    pidfile     /var/run/haproxy.pid
+    maxconn     {{ haproxy_maxconn | default(4000) }}
+    user        haproxy
+    group       haproxy
+    daemon
+    stats socket /var/lib/haproxy/stats level admin
+    # 性能优化
+    tune.bufsize 32768
+    tune.maxrewrite 1024
+    spread-checks 4
+
+defaults
+    mode                    http
+    log                     global
+    option                  httplog
+    option                  dontlognull
+    option http-server-close
+    option forwardfor       except 127.0.0.0/8
+    option                  redispatch
+    retries                 3
+    timeout http-request    10s
+    timeout queue           2m
+    timeout connect         10s
+    timeout client          3m
+    timeout server          3m
+    timeout http-keep-alive 10s
+    timeout check           10s
+    maxconn                 3000
+    # 默认负载均衡算法
+    balance                 roundrobin
+
+#---------------------------------------------------------------------
+# HAProxy 统计页面
+#---------------------------------------------------------------------
+listen stats
+    bind {{ vip_address }}:{{ haproxy_stats_port }}
+    mode http
+    stats enable
+    stats uri /stats
+    stats realm HAProxy\ Statistics
+    stats auth {{ haproxy_stats_user }}:{{ haproxy_stats_password }}
+    stats refresh 30s
+
+#---------------------------------------------------------------------
+# MariaDB 负载均衡（优化版）
+#---------------------------------------------------------------------
+listen mariadb
+    bind {{ vip_address }}:3306
+    mode tcp
+    option tcplog
+    option tcpka
+    # MySQL 健康检查
+    option mysql-check user haproxy
+    # 使用最少连接算法，适合数据库
+    balance leastconn
+    # TCP 超时设置（重要！）
+    timeout client  3h
+    timeout server  3h
+    timeout connect 10s
+    # 连接队列超时
+    timeout queue   1m
+{% for host in groups['mariadb'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:3306 check inter 5000 rise 2 fall 3 weight 100 maxconn 500 on-marked-down shutdown-sessions
+{% endfor %}
+
+#---------------------------------------------------------------------
+# RabbitMQ 负载均衡（优化版）
+#---------------------------------------------------------------------
+listen rabbitmq
+    bind {{ vip_address }}:5672
+    mode tcp
+    option tcplog
+    option tcpka
+    option clitcpka
+    # 使用源地址哈希，保持会话亲和性
+    balance source
+    # TCP 超时设置（重要！）
+    timeout client  3h
+    timeout server  3h
+    timeout connect 10s
+    # 连接队列超时
+    timeout queue   1m
+    # 健康检查
+{% for host in groups['rabbitmq'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:5672 check inter 5000 rise 2 fall 3 weight 100 maxconn 1000 on-marked-down shutdown-sessions
+{% endfor %}
+
+#---------------------------------------------------------------------
+# RabbitMQ 管理界面负载均衡
+#---------------------------------------------------------------------
+listen rabbitmq_mgmt
+    bind {{ vip_address }}:15672
+    mode http
+    option httplog
+    option httpchk GET /api/healthchecks/node
+    balance roundrobin
+    timeout client  1m
+    timeout server  1m
+    timeout connect 10s
+{% for host in groups['rabbitmq'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:15672 check inter 5000 rise 2 fall 3
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Memcached 负载均衡（优化版）
+#---------------------------------------------------------------------
+listen memcached
+    bind {{ vip_address }}:11211
+    mode tcp
+    option tcplog
+    option tcpka
+    balance roundrobin
+    # Memcached 超时设置
+    timeout client  30s
+    timeout server  30s
+    timeout connect 5s
+{% for host in groups['memcached'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:11211 check inter 3000 rise 2 fall 3 maxconn 500
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Keystone API 负载均衡
+#---------------------------------------------------------------------
+listen keystone_public
+    bind {{ vip_address }}:5000
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% for host in groups['keystone'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:5000 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Glance API 负载均衡
+#---------------------------------------------------------------------
+listen glance_api
+    bind {{ vip_address }}:9292
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% for host in groups['glance'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:9292 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Nova API 负载均衡
+#---------------------------------------------------------------------
+listen nova_api
+    bind {{ vip_address }}:8774
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% for host in groups['nova_controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8774 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Nova VNC Proxy 负载均衡
+#---------------------------------------------------------------------
+listen nova_novncproxy
+    bind {{ vip_address }}:6080
+    balance source
+    option tcpka
+    option tcplog
+{% for host in groups['nova_controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:6080 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Placement API 负载均衡
+#---------------------------------------------------------------------
+listen placement_api
+    bind {{ vip_address }}:8778
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% for host in groups['nova_controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8778 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Neutron API 负载均衡
+#---------------------------------------------------------------------
+listen neutron_api
+    bind {{ vip_address }}:9696
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% for host in groups['neutron_controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:9696 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Cinder API 负载均衡
+#---------------------------------------------------------------------
+listen cinder_api
+    bind {{ vip_address }}:8776
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% for host in groups['cinder_controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8776 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Horizon 负载均衡
+#---------------------------------------------------------------------
+listen horizon
+    bind {{ vip_address }}:80
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+    cookie SERVERID insert indirect nocache
+{% for host in groups['horizon'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:80 check inter 2000 rise 2 fall 5 cookie {{ hostvars[host]['inventory_hostname'] }}
+{% endfor %}

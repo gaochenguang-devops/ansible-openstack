@@ -1,0 +1,89 @@
+---
+# Neutron 部署入口 - 根据 neutron_role 选择部署模式
+# 支持 All-in-One 模式（控制节点和计算节点在同一台机器）
+
+- name: 自动检测节点角色（兼容旧版）
+  set_fact:
+    neutron_is_controller: "{{ 'controller' in group_names }}"
+    neutron_is_compute: "{{ 'compute' in group_names }}"
+    neutron_is_network: "{{ 'controller' in group_names }}"  # 控制节点默认包含网络节点
+  when: neutron_role is not defined
+
+- name: 手动指定角色模式
+  set_fact:
+    neutron_is_controller: "{{ neutron_role == 'controller' or neutron_role == 'all' }}"
+    neutron_is_compute: "{{ neutron_role == 'compute' or neutron_role == 'all' }}"
+    neutron_is_network: "{{ neutron_role == 'controller' or neutron_role == 'all' or neutron_role == 'network' }}"  # 控制节点和 All-in-One 都包含网络节点
+  when: neutron_role is defined
+
+- name: 加载版本特定配置
+  include_vars: "versions/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 显示部署信息
+  debug:
+    msg:
+      - "=========================================="
+      - "Neutron 部署配置"
+      - "=========================================="
+      - "OpenStack 版本: {{ openstack_release }}"
+      - "部署模式:"
+      - "  控制节点: {{ neutron_is_controller }}"
+      - "  计算节点: {{ neutron_is_compute }}"
+      - "  网络节点: {{ neutron_is_network }}"
+      - "  All-in-One: {{ neutron_is_controller and neutron_is_compute }}"
+      - "=========================================="
+
+- name: 部署 Neutron 控制节点
+  include_tasks: controller.yml
+  when: neutron_is_controller | bool
+
+- name: 部署 Neutron 网络节点
+  include_tasks: network.yml
+  when: neutron_is_network | bool
+
+- name: 部署 Neutron 计算节点
+  include_tasks: compute.yml
+  when: neutron_is_compute | bool
+
+- name: 配置 Nova 的 Neutron 集成
+  include_tasks: configure_nova.yml
+  when: neutron_is_controller | bool
+
+- name: Neutron 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Neutron 网络服务部署完成！"
+      - "=========================================="
+      - "部署模式:"
+      - "  控制节点: {{ neutron_is_controller }}"
+      - "  计算节点: {{ neutron_is_compute }}"
+      - "  网络节点: {{ neutron_is_network }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack network agent list"
+      - "  openstack network list"
+      - "=========================================="
+
+- name: Neutron 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Neutron 网络服务部署完成！"
+      - "=========================================="
+      - "部署模式:"
+      - "  控制节点: {{ neutron_is_controller }}"
+      - "  计算节点: {{ neutron_is_compute }}"
+      - "  网络节点: {{ neutron_is_network }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack network agent list"
+      - "  openstack network list"
+      - "=========================================="

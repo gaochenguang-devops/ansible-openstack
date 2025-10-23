@@ -1,0 +1,19 @@
+---
+# Nova Rocky 版本软件包定义
+
+# 控制节点软件包
+nova_controller_packages:
+  - openstack-nova-api
+  - openstack-nova-conductor
+  - openstack-nova-scheduler
+  - openstack-nova-placement-api  # Rocky 中 Placement 在 Nova
+  - python2-novaclient  # Python 2
+  - openstack-nova-novncproxy
+
+# 计算节点软件包
+nova_compute_packages:
+  - openstack-nova-compute
+  - python2-novaclient  # Python 2
+
+# Placement 软件包（Rocky 在 Nova 中）
+placement_packages: []

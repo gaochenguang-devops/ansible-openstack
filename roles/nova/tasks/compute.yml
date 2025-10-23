@@ -1,0 +1,31 @@
+---
+- name: 安装 Nova 计算节点组件（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ nova_compute_packages }}"
+  ignore_errors: yes
+  register: nova_compute_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ nova_compute_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Nova（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 启动并启用 libvirtd 服务
+  systemd:
+    name: libvirtd
+    state: started
+    enabled: yes
+
+- name: 启动并启用 Nova 计算服务
+  systemd:
+    name: openstack-nova-compute
+    state: started
+    enabled: yes

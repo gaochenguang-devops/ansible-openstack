@@ -1,0 +1,33 @@
+---
+# Neutron Rocky 版本软件包定义
+
+# 控制节点软件包
+neutron_controller_packages:
+  - openstack-neutron
+  - openstack-neutron-ml2
+  - python2-neutronclient
+
+# 网络节点软件包
+neutron_network_packages:
+  - openstack-neutron
+  - openstack-neutron-linuxbridge
+  - ebtables
+  - ipset
+
+# 计算节点软件包
+neutron_compute_packages:
+  - openstack-neutron-linuxbridge
+  - ebtables
+  - ipset
+
+# 服务名称
+neutron_services:
+  controller:
+    - neutron-server
+  network:
+    - neutron-linuxbridge-agent
+    - neutron-l3-agent
+    - neutron-dhcp-agent
+    - neutron-metadata-agent
+  compute:
+    - neutron-linuxbridge-agent

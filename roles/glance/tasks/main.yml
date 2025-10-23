@@ -1,0 +1,138 @@
+---
+- name: 加载版本特定配置
+  include_vars: "versions/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 创建 service 项目
+  shell: |
+    source /root/admin-openrc
+    openstack project show service || \
+    openstack project create --domain default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  register: service_project
+  changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  run_once: true
+
+- name: 创建 Glance 用户
+  shell: |
+    source /root/admin-openrc
+    openstack user show glance || \
+    openstack user create --domain default --password {{ glance_password }} glance
+  args:
+    executable: /bin/bash
+  register: glance_user
+  changed_when: "'glance' in glance_user.stdout and 'id' in glance_user.stdout"
+  run_once: true
+
+- name: 为 Glance 用户分配 admin 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user glance admin
+  args:
+    executable: /bin/bash
+  register: glance_role
+  changed_when: false
+  failed_when: glance_role.rc != 0 and 'already has role' not in glance_role.stderr
+  run_once: true
+
+- name: 创建 Glance 服务
+  shell: |
+    source /root/admin-openrc
+    openstack service show glance || \
+    openstack service create --name glance --description "OpenStack Image Service" image
+  args:
+    executable: /bin/bash
+  register: glance_service
+  changed_when: "'image' in glance_service.stdout and 'id' in glance_service.stdout"
+  run_once: true
+
+- name: 创建 Glance 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service image --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne image public http://{{ api_endpoint }}:9292
+  args:
+    executable: /bin/bash
+  register: glance_endpoint_public
+  changed_when: "'http' in glance_endpoint_public.stdout"
+  run_once: true
+
+- name: 创建 Glance 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service image --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne image internal http://{{ api_endpoint }}:9292
+  args:
+    executable: /bin/bash
+  register: glance_endpoint_internal
+  changed_when: "'http' in glance_endpoint_internal.stdout"
+  run_once: true
+
+- name: 创建 Glance 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service image --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne image admin http://{{ api_endpoint }}:9292
+  args:
+    executable: /bin/bash
+  register: glance_endpoint_admin
+  changed_when: "'http' in glance_endpoint_admin.stdout"
+  run_once: true
+
+- name: 安装 Glance（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ glance_packages }}"
+  ignore_errors: yes
+  register: glance_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ glance_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Glance（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 创建 Glance 镜像存储目录
+  file:
+    path: /var/lib/glance/images
+    state: directory
+    owner: glance
+    group: glance
+    mode: '0755'
+
+- name: 同步 Glance 数据库
+  command: su -s /bin/sh -c "glance-manage db_sync" glance
+  become: yes
+  run_once: true
+
+- name: 启动并启用 Glance 服务
+  systemd:
+    name: openstack-glance-api
+    state: started
+    enabled: yes
+
+- name: Glance 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Glance 镜像服务部署完成！"
+      - "=========================================="
+      - "API 端点: {{ glance_endpoint }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack image list"
+      - "  systemctl status openstack-glance-api"
+      - "=========================================="
+  run_once: true

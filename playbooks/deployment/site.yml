@@ -1,0 +1,127 @@
+---
+# OpenStack 部署主 Playbook
+# 使用方法: ansible-playbook site.yml
+
+- name: 配置所有节点基础环境
+  hosts: openstack
+  gather_facts: yes
+  tags:
+    - common
+    - base
+  roles:
+    - common
+
+- name: 部署 MariaDB 数据库服务
+  hosts: controller
+  gather_facts: yes
+  tags:
+    - mariadb
+    - database
+  roles:
+    - mariadb
+
+- name: 部署 RabbitMQ 消息队列服务
+  hosts: controller
+  gather_facts: yes
+  tags:
+    - rabbitmq
+    - messaging
+  roles:
+    - rabbitmq
+
+- name: 部署 Memcached 缓存服务
+  hosts: controller
+  gather_facts: yes
+  tags:
+    - memcached
+    - cache
+  roles:
+    - memcached
+
+- name: 部署 Keystone 认证服务
+  hosts: controller
+  gather_facts: yes
+  tags:
+    - keystone
+    - identity
+  roles:
+    - keystone
+
+- name: 部署 Glance 镜像服务
+  hosts: controller
+  gather_facts: yes
+  tags:
+    - glance
+    - image
+  roles:
+    - glance
+
+- name: 部署 Nova 计算服务
+  hosts: controller,compute
+  gather_facts: yes
+  tags:
+    - nova
+    - compute
+  roles:
+    - nova
+
+- name: 部署 Neutron 网络服务
+  hosts: controller,compute
+  gather_facts: yes
+  tags:
+    - neutron
+    - network
+  roles:
+    - neutron
+
+- name: 部署 Cinder 块存储服务
+  hosts: controller,storage
+  gather_facts: yes
+  tags:
+    - cinder
+    - volume
+    - storage
+  roles:
+    - cinder
+
+- name: 部署 Horizon Dashboard
+  hosts: controller
+  gather_facts: yes
+  tags:
+    - horizon
+    - dashboard
+  roles:
+    - horizon
+
+- name: 显示部署完成信息
+  hosts: controller
+  gather_facts: no
+  tags:
+    - always
+  tasks:
+    - name: 显示部署成功信息
+      debug:
+        msg:
+          - "=========================================="
+          - "OpenStack 部署完成！"
+          - "=========================================="
+          - "控制节点: {{ controller_ip }}"
+          - "OpenStack 版本: {{ openstack_release }}"
+          - ""
+          - "访问信息:"
+          - "  Horizon Dashboard: http://{{ controller_ip }}/dashboard"
+          - "  Keystone API: {{ keystone_endpoint }}"
+          - ""
+          - "管理员凭证:"
+          - "  用户名: admin"
+          - "  密码: {{ keystone_admin_password }}"
+          - ""
+          - "环境变量文件: /root/admin-openrc"
+          - "使用方法: source /root/admin-openrc"
+          - ""
+          - "验证命令:"
+          - "  openstack service list"
+          - "  openstack compute service list"
+          - "  openstack network agent list"
+          - "  openstack volume service list"
+          - "=========================================="

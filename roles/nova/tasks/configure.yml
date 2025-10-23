@@ -1,0 +1,70 @@
+---
+# Nova 配置任务 - 使用 ini_file 模块
+
+- name: 部署 Nova 基础配置文件
+  template:
+    src: nova-base.conf.j2
+    dest: /etc/nova/nova.conf
+    owner: root
+    group: nova
+    mode: '0640'
+    force: no  # 不覆盖已存在的文件
+
+- name: 配置 Nova 通用选项
+  ini_file:
+    path: /etc/nova/nova.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ nova_common_config }}"
+  notify:
+    - restart nova controller
+    - restart nova compute
+
+- name: 配置 Nova 控制节点选项
+  ini_file:
+    path: /etc/nova/nova.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ nova_controller_config }}"
+  when: nova_is_controller | bool
+  notify: restart nova controller
+
+- name: 配置 Nova 计算节点选项
+  ini_file:
+    path: /etc/nova/nova.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ nova_compute_config }}"
+  when: nova_is_compute | bool
+  notify: restart nova compute
+
+- name: 检测硬件虚拟化支持
+  shell: egrep -c '(vmx|svm)' /proc/cpuinfo || true
+  register: virt_support
+  changed_when: false
+  when: nova_is_compute | bool
+
+- name: 配置 libvirt 使用 QEMU (如果不支持硬件虚拟化)
+  ini_file:
+    path: /etc/nova/nova.conf
+    section: libvirt
+    option: virt_type
+    value: qemu
+    backup: yes
+  when:
+    - nova_is_compute | bool
+    - virt_support.stdout | int == 0
+  notify: restart nova compute
+
+- name: 设置配置文件权限
+  file:
+    path: /etc/nova/nova.conf
+    owner: root
+    group: nova
+    mode: '0640'

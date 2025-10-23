@@ -1,0 +1,81 @@
+---
+# Neutron Role 默认变量
+
+# ==================== 基础配置 ====================
+# 所有版本通用的配置
+
+neutron_common_config_base:
+  # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'core_plugin', value: 'ml2' }
+  - { section: 'DEFAULT', option: 'service_plugins', value: 'router' }
+  - { section: 'DEFAULT', option: 'allow_overlapping_ips', value: 'true' }
+  - { section: 'DEFAULT', option: 'transport_url', value: 'rabbit://{{ rabbitmq_user }}:{{ rabbitmq_password }}@{{ api_endpoint }}:5672/' }
+  - { section: 'DEFAULT', option: 'notify_nova_on_port_status_changes', value: 'true' }
+  - { section: 'DEFAULT', option: 'notify_nova_on_port_data_changes', value: 'true' }
+  
+  # [database] 段
+  - { section: 'database', option: 'connection', value: 'mysql+pymysql://neutron:{{ neutron_db_password }}@{{ api_endpoint }}/neutron' }
+  
+  # [keystone_authtoken] 段 - 基础认证配置
+  - { section: 'keystone_authtoken', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'keystone_authtoken', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'keystone_authtoken', option: 'auth_type', value: 'password' }
+  - { section: 'keystone_authtoken', option: 'project_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'user_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'project_name', value: 'service' }
+  - { section: 'keystone_authtoken', option: 'username', value: 'neutron' }
+  - { section: 'keystone_authtoken', option: 'password', value: '{{ neutron_password }}' }
+  
+  # [nova] 段
+  - { section: 'nova', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'nova', option: 'auth_type', value: 'password' }
+  - { section: 'nova', option: 'project_domain_name', value: 'Default' }
+  - { section: 'nova', option: 'user_domain_name', value: 'Default' }
+  - { section: 'nova', option: 'region_name', value: 'RegionOne' }
+  - { section: 'nova', option: 'project_name', value: 'service' }
+  - { section: 'nova', option: 'username', value: 'nova' }
+  - { section: 'nova', option: 'password', value: '{{ nova_password }}' }
+  
+  # [oslo_concurrency] 段
+  - { section: 'oslo_concurrency', option: 'lock_path', value: '/var/lib/neutron/tmp' }
+
+# ==================== 版本特定配置 ====================
+# 从 vars/versions/*.yml 加载
+# 最终配置 = neutron_common_config_base + neutron_version_common_config
+
+neutron_common_config: "{{ neutron_common_config_base + (neutron_version_common_config | default([])) }}"
+
+# ==================== 控制节点配置 ====================
+# 仅控制节点需要的配置
+
+neutron_controller_config_base: []
+
+# 最终配置 = neutron_controller_config_base + neutron_version_controller_config
+neutron_controller_config: "{{ neutron_controller_config_base + (neutron_version_controller_config | default([])) }}"
+
+# ==================== 计算节点配置 ====================
+# 仅计算节点需要的配置
+
+neutron_compute_config_base: []
+
+# 最终配置 = neutron_compute_config_base + neutron_version_compute_config
+neutron_compute_config: "{{ neutron_compute_config_base + (neutron_version_compute_config | default([])) }}"
+
+# ==================== ML2 配置 ====================
+# ML2 插件配置
+
+neutron_ml2_config:
+  # [ml2] 段
+  - { section: 'ml2', option: 'type_drivers', value: 'flat,vlan,vxlan' }
+  - { section: 'ml2', option: 'tenant_network_types', value: 'vxlan' }
+  - { section: 'ml2', option: 'mechanism_drivers', value: 'linuxbridge,l2population' }
+  - { section: 'ml2', option: 'extension_drivers', value: 'port_security' }
+  
+  # [ml2_type_flat] 段
+  - { section: 'ml2_type_flat', option: 'flat_networks', value: 'provider' }
+  
+  # [ml2_type_vxlan] 段
+  - { section: 'ml2_type_vxlan', option: 'vni_ranges', value: '1:1000' }
+  
+  # [securitygroup] 段
+  - { section: 'securitygroup', option: 'enable_ipset', value: 'true' }

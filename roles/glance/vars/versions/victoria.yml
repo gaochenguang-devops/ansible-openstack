@@ -1,0 +1,14 @@
+---
+# Glance Victoria 版本特定配置
+
+# 版本特定的配置
+glance_version_common_config:
+  # Keystone 认证 - Victoria 使用 www_authenticate_uri
+  - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
+
+# Victoria 版本特性
+glance_version_features:
+  # Victoria 不再需要 glance-registry
+  registry_required: false
+  # Victoria 使用 Python 3
+  python_version: 3

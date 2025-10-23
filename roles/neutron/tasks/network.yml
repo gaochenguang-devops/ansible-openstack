@@ -1,0 +1,87 @@
+---
+# Neutron 网络节点部署（L3/DHCP/Metadata Agent）
+
+- name: 安装 Neutron 网络节点组件（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ neutron_network_packages }}"
+  ignore_errors: yes
+  register: neutron_network_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ neutron_network_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Neutron（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 配置 Linux Bridge 代理
+  template:
+    src: linuxbridge_agent.ini.j2
+    dest: /etc/neutron/plugins/ml2/linuxbridge_agent.ini
+    owner: root
+    group: neutron
+    mode: '0640'
+  notify: restart neutron network
+
+- name: 配置 L3 代理
+  template:
+    src: l3_agent.ini.j2
+    dest: /etc/neutron/l3_agent.ini
+    owner: root
+    group: neutron
+    mode: '0640'
+  notify: restart neutron network
+
+- name: 配置 DHCP 代理
+  template:
+    src: dhcp_agent.ini.j2
+    dest: /etc/neutron/dhcp_agent.ini
+    owner: root
+    group: neutron
+    mode: '0640'
+  notify: restart neutron network
+
+- name: 配置 Metadata 代理
+  template:
+    src: metadata_agent.ini.j2
+    dest: /etc/neutron/metadata_agent.ini
+    owner: root
+    group: neutron
+    mode: '0640'
+  notify: restart neutron network
+
+- name: 启用 IP 转发
+  sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    sysctl_set: yes
+    state: present
+    reload: yes
+
+- name: 禁用 rp_filter
+  sysctl:
+    name: "{{ item }}"
+    value: '0'
+    sysctl_set: yes
+    state: present
+    reload: yes
+  loop:
+    - net.ipv4.conf.all.rp_filter
+    - net.ipv4.conf.default.rp_filter
+
+- name: 启动并启用 Neutron 网络节点服务
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - neutron-linuxbridge-agent
+    - neutron-l3-agent
+    - neutron-dhcp-agent
+    - neutron-metadata-agent

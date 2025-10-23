@@ -1,0 +1,78 @@
+---
+# Nova 部署入口 - 根据 nova_role 选择部署模式
+# 支持 All-in-One 模式（控制节点和计算节点在同一台机器）
+
+- name: 自动检测节点角色（兼容旧版）
+  set_fact:
+    nova_is_controller: "{{ 'controller' in group_names }}"
+    nova_is_compute: "{{ 'compute' in group_names }}"
+  when: nova_role is not defined
+
+- name: 手动指定角色模式
+  set_fact:
+    nova_is_controller: "{{ nova_role == 'controller' or nova_role == 'all' }}"
+    nova_is_compute: "{{ nova_role == 'compute' or nova_role == 'all' }}"
+  when: nova_role is defined
+
+- name: 加载版本特定配置
+  include_vars: "versions/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 显示部署信息
+  debug:
+    msg:
+      - "=========================================="
+      - "Nova 部署配置"
+      - "=========================================="
+      - "OpenStack 版本: {{ openstack_release }}"
+      - "部署模式:"
+      - "  控制节点: {{ nova_is_controller }}"
+      - "  计算节点: {{ nova_is_compute }}"
+      - "  All-in-One: {{ nova_is_controller and nova_is_compute }}"
+      - "=========================================="
+
+- name: 部署 Nova 控制节点
+  include_tasks: controller.yml
+  when: nova_is_controller | bool
+
+- name: 部署 Nova 计算节点
+  include_tasks: compute.yml
+  when: nova_is_compute | bool
+
+- name: Nova 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Nova 计算服务部署完成！"
+      - "=========================================="
+      - "部署模式:"
+      - "  控制节点: {{ nova_is_controller }}"
+      - "  计算节点: {{ nova_is_compute }}"
+      - "  All-in-One: {{ nova_is_controller and nova_is_compute }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack compute service list"
+      - "  openstack hypervisor list"
+      - "=========================================="
+
+- name: Nova 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Nova 计算服务部署完成！"
+      - "=========================================="
+      - "部署模式:"
+      - "  控制节点: {{ nova_is_controller }}"
+      - "  计算节点: {{ nova_is_compute }}"
+      - "  All-in-One: {{ nova_is_controller and nova_is_compute }}"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack compute service list"
+      - "  openstack hypervisor list"
+      - "=========================================="

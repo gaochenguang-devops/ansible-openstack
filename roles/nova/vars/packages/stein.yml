@@ -1,0 +1,17 @@
+---
+# Nova Stein 版本软件包定义
+
+# 控制节点软件包
+nova_controller_packages:
+  - openstack-nova-api
+  - openstack-nova-conductor
+  - openstack-nova-scheduler
+  - openstack-nova-placement-api  # Stein 中 Placement 还在 Nova（过渡期）
+  - openstack-nova-novncproxy
+
+# 计算节点软件包
+nova_compute_packages:
+  - openstack-nova-compute
+
+# Placement 软件包（Stein 过渡期）
+placement_packages: []

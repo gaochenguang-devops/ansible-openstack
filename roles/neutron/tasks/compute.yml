@@ -1,0 +1,39 @@
+---
+- name: 安装 Neutron 计算节点组件（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ neutron_compute_packages }}"
+  ignore_errors: yes
+  register: neutron_compute_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ neutron_compute_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Neutron（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 配置 Linux Bridge 代理 (计算节点)
+  template:
+    src: linuxbridge_agent.ini.j2
+    dest: /etc/neutron/plugins/ml2/linuxbridge_agent.ini
+    owner: root
+    group: neutron
+    mode: '0640'
+  notify: restart neutron compute
+
+- name: 启动并启用 Neutron Linux Bridge 代理
+  systemd:
+    name: neutron-linuxbridge-agent
+    state: started
+    enabled: yes
+
+- name: 重启 Nova 计算服务
+  systemd:
+    name: openstack-nova-compute
+    state: restarted

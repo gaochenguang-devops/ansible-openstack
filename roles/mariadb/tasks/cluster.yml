@@ -1,0 +1,108 @@
+---
+# MariaDB Galera 集群部署
+
+- name: 安装 MariaDB Galera 集群包
+  yum:
+    name:
+      - mariadb
+      - mariadb-server
+      - mariadb-server-galera
+      - galera
+      - rsync
+      - python2-PyMySQL
+    state: present
+
+- name: 配置 MariaDB 基础配置
+  template:
+    src: openstack.cnf.j2
+    dest: /etc/my.cnf.d/openstack.cnf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 配置 Galera 集群
+  template:
+    src: galera.cnf.j2
+    dest: /etc/my.cnf.d/galera.cnf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: 停止所有节点的 MariaDB 服务
+  systemd:
+    name: mariadb
+    state: stopped
+
+- name: 初始化 Galera 集群（第一个节点）
+  block:
+    - name: 启动集群引导节点
+      command: galera_new_cluster
+      register: cluster_init
+      changed_when: cluster_init.rc == 0
+
+    - name: 等待集群初始化完成
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: 3306
+        delay: 5
+        timeout: 60
+
+    - name: 等待 Galera 集群端口
+      wait_for:
+        host: "{{ ansible_host }}"
+        port: 4567
+        delay: 5
+        timeout: 60
+
+    - name: MariaDB 安全加固（第一个节点）
+      include_tasks: secure.yml
+
+  when: inventory_hostname == groups['mariadb'][0]
+
+- name: 等待第一个节点完成初始化
+  pause:
+    seconds: 10
+  when: inventory_hostname != groups['mariadb'][0]
+
+- name: 启动其他节点加入集群
+  systemd:
+    name: mariadb
+    state: started
+    enabled: yes
+  when: inventory_hostname != groups['mariadb'][0]
+
+- name: 等待其他节点加入集群
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 3306
+    delay: 5
+    timeout: 120
+  when: inventory_hostname != groups['mariadb'][0]
+
+- name: 检查集群状态
+  shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_%';" | grep -E "wsrep_cluster_size|wsrep_cluster_status|wsrep_local_state_comment"
+  register: cluster_status
+  changed_when: false
+  failed_when: false
+
+- name: 显示集群状态
+  debug:
+    var: cluster_status.stdout_lines
+
+- name: 验证集群节点数量
+  shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_cluster_size';" | grep wsrep_cluster_size | awk '{print $2}'
+  register: cluster_size
+  changed_when: false
+  failed_when: cluster_size.stdout|int != groups['mariadb']|length
+
+- name: 创建 HAProxy 监控用户
+  mysql_user:
+    name: haproxy
+    password: ''
+    host: '%'
+    priv: '*.*:USAGE'
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  when: inventory_hostname == groups['mariadb'][0]

@@ -1,0 +1,40 @@
+---
+# Neutron 控制节点 - 只重启 Server
+- name: restart neutron controller
+  systemd:
+    name: neutron-server
+    state: restarted
+
+# Neutron 网络节点 - 重启所有网络 Agent
+- name: restart neutron network
+  systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - neutron-linuxbridge-agent
+    - neutron-l3-agent
+    - neutron-dhcp-agent
+    - neutron-metadata-agent
+
+# Neutron 计算节点 - 只重启 Linux Bridge Agent
+- name: restart neutron compute
+  systemd:
+    name: neutron-linuxbridge-agent
+    state: restarted
+
+- name: restart nova compute
+  systemd:
+    name: openstack-nova-compute
+    state: restarted
+
+# 重启 Nova 服务（配置 Neutron 集成后）
+- name: restart nova services
+  systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - openstack-nova-api
+    - openstack-nova-scheduler
+    - openstack-nova-conductor
+    - openstack-nova-compute
+  failed_when: false  # 某些服务可能不存在（如纯控制节点没有 compute）

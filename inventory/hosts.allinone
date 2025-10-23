@@ -1,0 +1,35 @@
+# OpenStack All-in-One 主机清单
+# 适用场景: 测试、开发、学习环境
+# 所有服务部署在同一台机器上
+
+[controller]
+allinone01 ansible_host=192.168.10.10 ansible_user=root
+
+[compute]
+allinone01 ansible_host=192.168.10.10 ansible_user=root
+
+[storage]
+allinone01 ansible_host=192.168.10.10 ansible_user=root
+
+[openstack:children]
+controller
+compute
+storage
+
+# 说明:
+# - allinone01 同时在 controller、compute、storage 组
+# - Nova 会自动检测为 All-in-One 模式
+# - 同时部署控制节点服务和计算节点服务
+# - 配置文件不会冲突，使用统一的 nova.conf.j2 模板
+#
+# 部署命令:
+#   ansible-playbook -i inventory/hosts.allinone playbooks/deployment/site.yml
+#
+# 验证命令:
+#   source /root/admin-openrc
+#   openstack compute service list
+#
+# 预期输出:
+#   nova-scheduler  allinone01  enabled  up
+#   nova-conductor  allinone01  enabled  up
+#   nova-compute    allinone01  enabled  up
