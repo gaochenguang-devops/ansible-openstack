@@ -1,0 +1,235 @@
+---
+# Heat 控制节点部署任务
+
+- name: 创建 Heat 用户
+  shell: |
+    source /root/admin-openrc
+    openstack user show heat || \
+    openstack user create --domain default --password {{ heat_password }} heat
+  args:
+    executable: /bin/bash
+  register: heat_user
+  changed_when: "'heat' in heat_user.stdout and 'id' in heat_user.stdout"
+  run_once: true
+
+- name: 创建 service 项目
+  shell: |
+    source /root/admin-openrc
+    openstack project show service || \
+    openstack project create --domain default --description "Service Project" service
+  args:
+    executable: /bin/bash
+  register: service_project
+  changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  run_once: true
+
+- name: 为 Heat 用户分配 admin 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user heat admin
+  args:
+    executable: /bin/bash
+  register: heat_role
+  changed_when: false
+  failed_when: heat_role.rc != 0 and 'already has role' not in heat_role.stderr
+  run_once: true
+
+- name: 创建 heat_stack_owner 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role show heat_stack_owner || \
+    openstack role create heat_stack_owner
+  args:
+    executable: /bin/bash
+  register: heat_stack_owner_role
+  changed_when: "'heat_stack_owner' in heat_stack_owner_role.stdout and 'id' in heat_stack_owner_role.stdout"
+  run_once: true
+
+- name: 创建 heat_stack_user 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role show heat_stack_user || \
+    openstack role create heat_stack_user
+  args:
+    executable: /bin/bash
+  register: heat_stack_user_role
+  changed_when: "'heat_stack_user' in heat_stack_user_role.stdout and 'id' in heat_stack_user_role.stdout"
+  run_once: true
+
+- name: 创建 Heat 服务
+  shell: |
+    source /root/admin-openrc
+    openstack service show heat || \
+    openstack service create --name heat --description "Orchestration Service" orchestration
+  args:
+    executable: /bin/bash
+  register: heat_service
+  changed_when: "'orchestration' in heat_service.stdout and 'id' in heat_service.stdout"
+  run_once: true
+
+- name: 创建 Heat 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service orchestration --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne orchestration public http://{{ api_endpoint }}:8004/v1/%\(tenant_id\)s
+  args:
+    executable: /bin/bash
+  register: heat_endpoint_public
+  changed_when: "'http' in heat_endpoint_public.stdout"
+  run_once: true
+
+- name: 创建 Heat 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service orchestration --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne orchestration internal http://{{ api_endpoint }}:8004/v1/%\(tenant_id\)s
+  args:
+    executable: /bin/bash
+  register: heat_endpoint_internal
+  changed_when: "'http' in heat_endpoint_internal.stdout"
+  run_once: true
+
+- name: 创建 Heat 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service orchestration --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne orchestration admin http://{{ api_endpoint }}:8004/v1/%\(tenant_id\)s
+  args:
+    executable: /bin/bash
+  register: heat_endpoint_admin
+  changed_when: "'http' in heat_endpoint_admin.stdout"
+  run_once: true
+
+- name: 创建 Heat CFN 服务
+  shell: |
+    source /root/admin-openrc
+    openstack service show heat-cfn || \
+    openstack service create --name heat-cfn --description "Orchestration CloudFormation" cloudformation
+  args:
+    executable: /bin/bash
+  register: heat_cfn_service
+  changed_when: "'cloudformation' in heat_cfn_service.stdout and 'id' in heat_cfn_service.stdout"
+  run_once: true
+
+- name: 创建 Heat CFN 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service cloudformation --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne cloudformation public http://{{ api_endpoint }}:8000/v1
+  args:
+    executable: /bin/bash
+  register: heat_cfn_endpoint_public
+  changed_when: "'http' in heat_cfn_endpoint_public.stdout"
+  run_once: true
+
+- name: 创建 Heat CFN 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service cloudformation --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne cloudformation internal http://{{ api_endpoint }}:8000/v1
+  args:
+    executable: /bin/bash
+  register: heat_cfn_endpoint_internal
+  changed_when: "'http' in heat_cfn_endpoint_internal.stdout"
+  run_once: true
+
+- name: 创建 Heat CFN 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service cloudformation --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne cloudformation admin http://{{ api_endpoint }}:8000/v1
+  args:
+    executable: /bin/bash
+  register: heat_cfn_endpoint_admin
+  changed_when: "'http' in heat_cfn_endpoint_admin.stdout"
+  run_once: true
+
+- name: 创建 heat domain
+  shell: |
+    source /root/admin-openrc
+    openstack domain show heat || \
+    openstack domain create --description "Stack projects and users" heat
+  args:
+    executable: /bin/bash
+  register: heat_domain
+  changed_when: "'heat' in heat_domain.stdout and 'id' in heat_domain.stdout"
+  run_once: true
+
+- name: 创建 heat_domain_admin 用户
+  shell: |
+    source /root/admin-openrc
+    openstack user show heat_domain_admin --domain heat || \
+    openstack user create --domain heat --password {{ heat_domain_admin_password }} heat_domain_admin
+  args:
+    executable: /bin/bash
+  register: heat_domain_admin_user
+  changed_when: "'heat_domain_admin' in heat_domain_admin_user.stdout and 'id' in heat_domain_admin_user.stdout"
+  run_once: true
+
+- name: 为 heat_domain_admin 分配 admin 角色
+  shell: |
+    source /root/admin-openrc
+    openstack role add --domain heat --user-domain heat --user heat_domain_admin admin
+  args:
+    executable: /bin/bash
+  register: heat_domain_admin_role
+  changed_when: false
+  failed_when: heat_domain_admin_role.rc != 0 and 'already has role' not in heat_domain_admin_role.stderr
+  run_once: true
+
+- name: 安装 Heat 组件（逐个安装）
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ heat_packages }}"
+  ignore_errors: yes
+  register: heat_install_result
+
+- name: 显示安装失败的软件包
+  debug:
+    msg: "警告: 软件包 {{ item.item }} 安装失败"
+  loop: "{{ heat_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: 配置 Heat（使用 ini_file 模式）
+  include_tasks: configure.yml
+
+- name: 同步 Heat 数据库
+  command: su -s /bin/sh -c "heat-manage db_sync" heat
+  become: yes
+  run_once: true
+
+- name: 启动并启用 Heat 服务
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - openstack-heat-api
+    - openstack-heat-api-cfn
+    - openstack-heat-engine
+
+- name: 等待 Heat 服务启动
+  wait_for:
+    port: "{{ item }}"
+    timeout: 30
+  loop:
+    - 8004
+    - 8000
+  delegate_to: localhost
+
+- name: 验证 Heat 服务
+  shell: |
+    source /root/admin-openrc
+    openstack orchestration service list
+  args:
+    executable: /bin/bash
+  register: heat_service_list
+  changed_when: false
+
+- name: 显示 Heat 服务列表
+  debug:
+    var: heat_service_list.stdout_lines
+

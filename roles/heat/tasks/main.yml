@@ -1,0 +1,44 @@
+---
+# Heat 部署入口
+# Heat 编排服务只部署在控制节点
+
+- name: 加载版本特定配置
+  include_vars: "versions/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 显示部署信息
+  debug:
+    msg:
+      - "=========================================="
+      - "Heat 编排服务部署"
+      - "=========================================="
+      - "OpenStack 版本: {{ openstack_release }}"
+      - "部署节点: {{ inventory_hostname }}"
+      - "=========================================="
+
+- name: 部署 Heat 控制节点
+  include_tasks: controller.yml
+
+- name: Heat 部署完成
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Heat 编排服务部署完成！"
+      - "=========================================="
+      - "部署节点: {{ inventory_hostname }}"
+      - "API 端点: http://{{ api_endpoint }}:8004"
+      - "CFN 端点: http://{{ api_endpoint }}:8000"
+      - ""
+      - "验证命令:"
+      - "  source /root/admin-openrc"
+      - "  openstack orchestration service list"
+      - "  openstack stack list"
+      - ""
+      - "创建示例栈:"
+      - "  heat stack-create -f template.yaml mystack"
+      - "=========================================="
+

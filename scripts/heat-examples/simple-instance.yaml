@@ -1,0 +1,65 @@
+heat_template_version: 2015-10-15
+
+description: >
+  创建一个简单的虚拟机实例
+  This template creates a simple instance with basic networking.
+
+parameters:
+  image:
+    type: string
+    description: 镜像名称或 ID
+    default: cirros
+    constraints:
+      - custom_constraint: glance.image
+
+  flavor:
+    type: string
+    description: 实例规格
+    default: m1.tiny
+    constraints:
+      - custom_constraint: nova.flavor
+
+  network:
+    type: string
+    description: 网络名称或 ID
+    default: private-net
+    constraints:
+      - custom_constraint: neutron.network
+
+  instance_name:
+    type: string
+    description: 实例名称
+    default: heat-test-instance
+
+resources:
+  instance:
+    type: OS::Nova::Server
+    properties:
+      name: { get_param: instance_name }
+      image: { get_param: image }
+      flavor: { get_param: flavor }
+      networks:
+        - network: { get_param: network }
+
+outputs:
+  instance_name:
+    description: 实例名称
+    value: { get_attr: [instance, name] }
+
+  instance_ip:
+    description: 实例 IP 地址
+    value: { get_attr: [instance, first_address] }
+
+  instance_id:
+    description: 实例 ID
+    value: { get_resource: instance }
+
+  instance_console:
+    description: 实例控制台 URL
+    value:
+      str_replace:
+        template: http://CONTROLLER_IP:6080/vnc_auto.html?token=TOKEN
+        params:
+          CONTROLLER_IP: 192.168.10.10  # 替换为你的控制节点 IP
+          TOKEN: { get_attr: [instance, console_urls, novnc] }
+

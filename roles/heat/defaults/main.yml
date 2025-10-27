@@ -1,0 +1,47 @@
+---
+# Heat Role 默认变量
+
+# ==================== 基础配置 ====================
+
+heat_config_base:
+  # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'transport_url', value: 'rabbit://{{ rabbitmq_user }}:{{ rabbitmq_password }}@{{ api_endpoint }}:5672/' }
+  - { section: 'DEFAULT', option: 'heat_metadata_server_url', value: 'http://{{ api_endpoint }}:8000' }
+  - { section: 'DEFAULT', option: 'heat_waitcondition_server_url', value: 'http://{{ api_endpoint }}:8000/v1/waitcondition' }
+  - { section: 'DEFAULT', option: 'stack_domain_admin', value: 'heat_domain_admin' }
+  - { section: 'DEFAULT', option: 'stack_domain_admin_password', value: '{{ heat_domain_admin_password }}' }
+  - { section: 'DEFAULT', option: 'stack_user_domain_name', value: 'heat' }
+  
+  # [database] 段
+  - { section: 'database', option: 'connection', value: 'mysql+pymysql://heat:{{ heat_db_password }}@{{ api_endpoint }}/heat' }
+  
+  # [keystone_authtoken] 段
+  - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
+  - { section: 'keystone_authtoken', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'keystone_authtoken', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'keystone_authtoken', option: 'auth_type', value: 'password' }
+  - { section: 'keystone_authtoken', option: 'project_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'user_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'project_name', value: 'service' }
+  - { section: 'keystone_authtoken', option: 'username', value: 'heat' }
+  - { section: 'keystone_authtoken', option: 'password', value: '{{ heat_password }}' }
+  
+  # [trustee] 段 - Heat 作为代理访问其他服务
+  - { section: 'trustee', option: 'auth_type', value: 'password' }
+  - { section: 'trustee', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'trustee', option: 'username', value: 'heat' }
+  - { section: 'trustee', option: 'password', value: '{{ heat_password }}' }
+  - { section: 'trustee', option: 'user_domain_name', value: 'Default' }
+  
+  # [clients_keystone] 段 - Heat 客户端配置
+  - { section: 'clients_keystone', option: 'auth_uri', value: '{{ keystone_endpoint }}' }
+  
+  # [ec2authtoken] 段 - CloudFormation 兼容性
+  - { section: 'ec2authtoken', option: 'auth_uri', value: '{{ keystone_endpoint }}' }
+
+# ==================== 版本特定配置 ====================
+# 从 vars/versions/*.yml 加载
+# 最终配置 = heat_config_base + heat_version_config
+
+heat_config: "{{ heat_config_base + (heat_version_config | default([])) }}"
+

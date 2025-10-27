@@ -6,8 +6,16 @@ nova_version_common_config:
   # Keystone 认证 - Stein 开始使用 www_authenticate_uri
   - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
   
-  # Placement 配置 - Stein 中 Placement 还是 Nova 的一部分
-  # 不需要单独配置
+  # Placement 配置 - Stein 中 Placement 还是 Nova 的一部分（nova-placement-api）
+  # 但 Nova 计算节点需要配置如何连接到 Placement API
+  - { section: 'placement', option: 'os_region_name', value: 'RegionOne' }
+  - { section: 'placement', option: 'project_domain_name', value: 'Default' }
+  - { section: 'placement', option: 'project_name', value: 'service' }
+  - { section: 'placement', option: 'auth_type', value: 'password' }
+  - { section: 'placement', option: 'user_domain_name', value: 'Default' }
+  - { section: 'placement', option: 'auth_url', value: '{{ keystone_endpoint }}' }
+  - { section: 'placement', option: 'username', value: 'placement' }
+  - { section: 'placement', option: 'password', value: '{{ placement_password }}' }
 
 # 版本特定的控制节点配置
 nova_version_controller_config: []

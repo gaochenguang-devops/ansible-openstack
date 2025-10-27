@@ -161,7 +161,17 @@
     - role: cinder
       cinder_role: volume
 
-# ==================== 阶段 11: OpenStack 仪表板 ====================
+# ==================== 阶段 11: OpenStack 编排服务 ====================
+- name: 部署 Heat 编排服务
+  hosts: heat
+  gather_facts: yes
+  tags:
+    - heat
+    - orchestration
+  roles:
+    - heat
+
+# ==================== 阶段 12: OpenStack 仪表板 ====================
 - name: 部署 Horizon 仪表板
   hosts: horizon
   gather_facts: yes
@@ -171,7 +181,7 @@
   roles:
     - horizon
 
-# ==================== 阶段 12: 部署后验证 ====================
+# ==================== 阶段 13: 部署后验证 ====================
 - name: 验证部署
   hosts: keystone[0]
   gather_facts: no

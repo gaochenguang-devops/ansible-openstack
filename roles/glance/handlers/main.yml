@@ -3,3 +3,9 @@
   systemd:
     name: openstack-glance-api
     state: restarted
+
+- name: restart glance registry
+  systemd:
+    name: openstack-glance-registry
+    state: restarted
+  when: glance_version_features.registry_required | default(false)

@@ -48,6 +48,13 @@
     - role: cinder
       cinder_role: controller
 
+- name: 部署 Heat 编排服务
+  hosts: heat
+  gather_facts: yes
+  tags: heat
+  roles:
+    - heat
+
 - name: 部署 Horizon 仪表板
   hosts: horizon
   gather_facts: yes

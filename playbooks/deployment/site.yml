@@ -84,6 +84,15 @@
   roles:
     - cinder
 
+- name: 部署 Heat 编排服务
+  hosts: controller
+  gather_facts: yes
+  tags:
+    - heat
+    - orchestration
+  roles:
+    - heat
+
 - name: 部署 Horizon Dashboard
   hosts: controller
   gather_facts: yes

@@ -1,0 +1,29 @@
+---
+# Heat 配置任务 - 使用 ini_file 模块
+
+- name: 部署 Heat 基础配置文件
+  template:
+    src: heat-base.conf.j2
+    dest: /etc/heat/heat.conf
+    owner: root
+    group: heat
+    mode: '0640'
+    force: no  # 不覆盖已存在的文件
+
+- name: 配置 Heat 通用选项
+  ini_file:
+    path: /etc/heat/heat.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ heat_config }}"
+  notify: restart heat
+
+- name: 设置配置文件权限
+  file:
+    path: /etc/heat/heat.conf
+    owner: root
+    group: heat
+    mode: '0640'
+

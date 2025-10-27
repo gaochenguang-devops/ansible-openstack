@@ -1,0 +1,247 @@
+heat_template_version: 2015-10-15
+
+description: >
+  完整的 Web 应用栈
+  This template creates a complete web application stack with networking,
+  security groups, and floating IP.
+
+parameters:
+  key_name:
+    type: string
+    description: SSH 密钥名称
+    constraints:
+      - custom_constraint: nova.keypair
+
+  image:
+    type: string
+    description: 镜像名称（建议使用 CentOS 7 或 Ubuntu）
+    default: centos7
+    constraints:
+      - custom_constraint: glance.image
+
+  flavor:
+    type: string
+    description: 实例规格
+    default: m1.small
+    constraints:
+      - custom_constraint: nova.flavor
+
+  public_net:
+    type: string
+    description: 外部网络名称
+    default: public
+    constraints:
+      - custom_constraint: neutron.network
+
+  dns_nameservers:
+    type: comma_delimited_list
+    description: DNS 服务器列表
+    default: "8.8.8.8,8.8.4.4"
+
+resources:
+  # ==================== 网络资源 ====================
+  
+  app_net:
+    type: OS::Neutron::Net
+    properties:
+      name:
+        str_replace:
+          template: stack_name-net
+          params:
+            stack_name: { get_param: "OS::stack_name" }
+
+  app_subnet:
+    type: OS::Neutron::Subnet
+    properties:
+      name:
+        str_replace:
+          template: stack_name-subnet
+          params:
+            stack_name: { get_param: "OS::stack_name" }
+      network: { get_resource: app_net }
+      cidr: 192.168.100.0/24
+      gateway_ip: 192.168.100.1
+      dns_nameservers: { get_param: dns_nameservers }
+
+  router:
+    type: OS::Neutron::Router
+    properties:
+      name:
+        str_replace:
+          template: stack_name-router
+          params:
+            stack_name: { get_param: "OS::stack_name" }
+      external_gateway_info:
+        network: { get_param: public_net }
+
+  router_interface:
+    type: OS::Neutron::RouterInterface
+    properties:
+      router: { get_resource: router }
+      subnet: { get_resource: app_subnet }
+
+  # ==================== 安全组 ====================
+  
+  web_security_group:
+    type: OS::Neutron::SecurityGroup
+    properties:
+      name:
+        str_replace:
+          template: stack_name-web-sg
+          params:
+            stack_name: { get_param: "OS::stack_name" }
+      description: Web 服务器安全组
+      rules:
+        # ICMP (ping)
+        - protocol: icmp
+          direction: ingress
+        # SSH
+        - protocol: tcp
+          port_range_min: 22
+          port_range_max: 22
+          direction: ingress
+        # HTTP
+        - protocol: tcp
+          port_range_min: 80
+          port_range_max: 80
+          direction: ingress
+        # HTTPS
+        - protocol: tcp
+          port_range_min: 443
+          port_range_max: 443
+          direction: ingress
+
+  # ==================== 计算资源 ====================
+  
+  web_server:
+    type: OS::Nova::Server
+    properties:
+      name:
+        str_replace:
+          template: stack_name-web
+          params:
+            stack_name: { get_param: "OS::stack_name" }
+      image: { get_param: image }
+      flavor: { get_param: flavor }
+      key_name: { get_param: key_name }
+      networks:
+        - network: { get_resource: app_net }
+      security_groups:
+        - { get_resource: web_security_group }
+      user_data:
+        str_replace:
+          template: |
+            #!/bin/bash
+            # 更新系统
+            yum update -y
+            
+            # 安装 Apache
+            yum install -y httpd
+            
+            # 创建欢迎页面
+            cat > /var/www/html/index.html << 'EOF'
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Heat Stack Demo</title>
+                <style>
+                    body {
+                        font-family: Arial, sans-serif;
+                        max-width: 800px;
+                        margin: 50px auto;
+                        padding: 20px;
+                        background: #f5f5f5;
+                    }
+                    .container {
+                        background: white;
+                        padding: 30px;
+                        border-radius: 10px;
+                        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+                    }
+                    h1 { color: #e74c3c; }
+                    .info { background: #ecf0f1; padding: 15px; border-radius: 5px; margin: 10px 0; }
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <h1>🔥 Heat Stack Demo</h1>
+                    <p>这个 Web 服务器是通过 OpenStack Heat 自动部署的！</p>
+                    
+                    <div class="info">
+                        <h3>栈信息</h3>
+                        <p><strong>栈名称:</strong> STACK_NAME</p>
+                        <p><strong>主机名:</strong> $(hostname)</p>
+                        <p><strong>部署时间:</strong> $(date)</p>
+                    </div>
+                    
+                    <h3>✅ 服务状态</h3>
+                    <ul>
+                        <li>Apache HTTP Server: Running</li>
+                        <li>Network: Connected</li>
+                        <li>Security Group: Configured</li>
+                    </ul>
+                </div>
+            </body>
+            </html>
+            EOF
+            
+            # 替换栈名称
+            sed -i "s/STACK_NAME/$stack_name/g" /var/www/html/index.html
+            
+            # 启动 Apache
+            systemctl start httpd
+            systemctl enable httpd
+            
+            # 配置防火墙
+            firewall-cmd --permanent --add-service=http
+            firewall-cmd --permanent --add-service=https
+            firewall-cmd --reload
+          params:
+            $stack_name: { get_param: "OS::stack_name" }
+
+  # ==================== 浮动 IP ====================
+  
+  web_floating_ip:
+    type: OS::Neutron::FloatingIP
+    properties:
+      floating_network: { get_param: public_net }
+
+  web_floating_association:
+    type: OS::Neutron::FloatingIPAssociation
+    properties:
+      floatingip_id: { get_resource: web_floating_ip }
+      port_id: { get_attr: [web_server, addresses, { get_resource: app_net }, 0, port] }
+
+outputs:
+  web_server_url:
+    description: Web 服务器 URL
+    value:
+      str_replace:
+        template: http://host/
+        params:
+          host: { get_attr: [web_floating_ip, floating_ip_address] }
+
+  web_server_ip:
+    description: Web 服务器公网 IP
+    value: { get_attr: [web_floating_ip, floating_ip_address] }
+
+  web_server_private_ip:
+    description: Web 服务器私网 IP
+    value: { get_attr: [web_server, first_address] }
+
+  ssh_command:
+    description: SSH 连接命令
+    value:
+      str_replace:
+        template: ssh -i /path/to/key.pem centos@host
+        params:
+          host: { get_attr: [web_floating_ip, floating_ip_address] }
+
+  network_id:
+    description: 网络 ID
+    value: { get_resource: app_net }
+
+  subnet_id:
+    description: 子网 ID
+    value: { get_resource: app_subnet }
+

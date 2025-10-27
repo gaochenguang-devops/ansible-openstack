@@ -66,25 +66,13 @@
     backrefs: yes
   notify: restart httpd
 
-- name: 创建 wsgi-keystone.conf 软链接
-  file:
-    src: /usr/share/keystone/wsgi-keystone.conf
+- name: 部署 Keystone WSGI 配置文件
+  template:
+    src: wsgi-keystone.conf.j2
     dest: /etc/httpd/conf.d/wsgi-keystone.conf
-    state: link
-  ignore_errors: yes
-
-- name: 配置 Keystone WSGI 监听地址（避免与 HAProxy 冲突）
-  replace:
-    path: /usr/share/keystone/wsgi-keystone.conf
-    regexp: 'Listen 5000'
-    replace: "Listen {{ ansible_host }}:5000"
-  notify: restart httpd
-
-- name: 配置 Keystone WSGI VirtualHost 地址
-  replace:
-    path: /usr/share/keystone/wsgi-keystone.conf
-    regexp: '<VirtualHost \*:5000>'
-    replace: "<VirtualHost {{ ansible_host }}:5000>"
+    owner: root
+    group: root
+    mode: '0644'
   notify: restart httpd
 
 - name: 启动并启用 Apache 服务

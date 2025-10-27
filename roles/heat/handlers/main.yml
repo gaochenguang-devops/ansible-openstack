@@ -1,0 +1,10 @@
+---
+- name: restart heat
+  systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - openstack-heat-api
+    - openstack-heat-api-cfn
+    - openstack-heat-engine
+

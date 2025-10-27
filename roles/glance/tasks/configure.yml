@@ -21,6 +21,27 @@
   loop: "{{ glance_common_config }}"
   notify: restart glance
 
+- name: 部署 Glance Registry 基础配置文件（Queens/Rocky/Stein）
+  template:
+    src: glance-base.conf.j2
+    dest: /etc/glance/glance-registry.conf
+    owner: root
+    group: glance
+    mode: '0640'
+    force: no
+  when: glance_version_features.registry_required | default(false)
+
+- name: 配置 Glance Registry 选项（Queens/Rocky/Stein）
+  ini_file:
+    path: /etc/glance/glance-registry.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ glance_common_config }}"
+  when: glance_version_features.registry_required | default(false)
+  notify: restart glance registry
+
 - name: 显示配置完成信息
   debug:
     msg:
@@ -28,4 +49,5 @@
       - "✅ Glance 配置完成"
       - "=========================================="
       - "OpenStack 版本: {{ openstack_release }}"
+      - "Registry 服务: {{ glance_version_features.registry_required | default(false) }}"
       - "=========================================="

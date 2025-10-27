@@ -216,6 +216,44 @@ listen cinder_api
 {% endfor %}
 
 #---------------------------------------------------------------------
+# Heat API 负载均衡
+#---------------------------------------------------------------------
+listen heat_api
+    bind {{ vip_address }}:8004
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% if 'heat' in groups %}
+{% for host in groups['heat'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8004 check inter 2000 rise 2 fall 5
+{% endfor %}
+{% else %}
+{% for host in groups['controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8004 check inter 2000 rise 2 fall 5
+{% endfor %}
+{% endif %}
+
+#---------------------------------------------------------------------
+# Heat CFN API 负载均衡
+#---------------------------------------------------------------------
+listen heat_cfn_api
+    bind {{ vip_address }}:8000
+    balance source
+    option tcpka
+    option httpchk
+    option tcplog
+{% if 'heat' in groups %}
+{% for host in groups['heat'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8000 check inter 2000 rise 2 fall 5
+{% endfor %}
+{% else %}
+{% for host in groups['controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8000 check inter 2000 rise 2 fall 5
+{% endfor %}
+{% endif %}
+
+#---------------------------------------------------------------------
 # Horizon 负载均衡
 #---------------------------------------------------------------------
 listen horizon

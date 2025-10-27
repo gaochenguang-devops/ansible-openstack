@@ -29,7 +29,7 @@ enable_ha: false  # 🔧 必须修改: false=简单部署, true=高可用部署
 # ============================================================
 
 # 1. OpenStack 版本
-openstack_release: train  # 🔧 必须修改: queens, rocky, stein, train, ussuri, victoria, wallaby
+openstack_release: queens  # 🔧 必须修改: queens, rocky, stein, train, ussuri, victoria, wallaby
 
 # 2. 网络配置
 # 管理网络 - OpenStack 服务间通信
@@ -99,6 +99,8 @@ glance_db_password: "glance_db_pass"
 nova_db_password: "nova_db_pass"
 neutron_db_password: "neutron_db_pass"
 cinder_db_password: "cinder_db_pass"
+heat_db_password: "heat_db_pass"
+placement_db_password: "placement_db_pass"
 
 # 服务用户密码
 glance_password: "glance_pass"
@@ -107,6 +109,8 @@ placement_password: "placement_pass"
 neutron_password: "neutron_pass"
 metadata_secret: "metadata_secret"
 cinder_password: "cinder_pass"
+heat_password: "heat_pass"
+heat_domain_admin_password: "heat_domain_pass"
 
 # Horizon 配置
 horizon_secret_key: "horizon_secret_key_change_me"
@@ -141,6 +145,8 @@ nova_endpoint: "http://{{ api_endpoint }}:8774/v2.1"
 placement_endpoint: "http://{{ api_endpoint }}:8778"
 neutron_endpoint: "http://{{ api_endpoint }}:9696"
 cinder_endpoint: "http://{{ api_endpoint }}:8776/v3"
+heat_endpoint: "http://{{ api_endpoint }}:8004"
+heat_cfn_endpoint: "http://{{ api_endpoint }}:8000"
 horizon_endpoint: "http://{{ api_endpoint }}"
 
 # 时区配置
@@ -152,8 +158,8 @@ ntp_servers:
   - "ntp1.aliyun.com"
 
 # YUM 仓库配置
-centos_mirror: "https://mirrors.aliyun.com"
-epel_mirror: "https://mirrors.aliyun.com/epel"
+centos_mirror: "https://mirrors.huaweicloud.com"
+epel_mirror: "https://mirrors.huaweicloud.com/epel"
 
 # 版本映射（不需要修改）
 openstack_release_rpm_version:

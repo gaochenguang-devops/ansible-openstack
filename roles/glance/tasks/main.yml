@@ -116,11 +116,18 @@
   become: yes
   run_once: true
 
-- name: 启动并启用 Glance 服务
+- name: 启动并启用 Glance API 服务
   systemd:
     name: openstack-glance-api
     state: started
     enabled: yes
+
+- name: 启动并启用 Glance Registry 服务（Queens/Rocky/Stein）
+  systemd:
+    name: openstack-glance-registry
+    state: started
+    enabled: yes
+  when: glance_version_features.registry_required | default(false)
 
 - name: Glance 部署完成
   debug:
@@ -128,11 +135,14 @@
       - "=========================================="
       - "✅ Glance 镜像服务部署完成！"
       - "=========================================="
+      - "OpenStack 版本: {{ openstack_release }}"
       - "API 端点: {{ glance_endpoint }}"
+      - "Registry 服务: {{ 'enabled' if glance_version_features.registry_required | default(false) else 'disabled (Train+)' }}"
       - ""
       - "验证命令:"
       - "  source /root/admin-openrc"
       - "  openstack image list"
       - "  systemctl status openstack-glance-api"
+      - "{% if glance_version_features.registry_required | default(false) %}  systemctl status openstack-glance-registry{% endif %}"
       - "=========================================="
   run_once: true

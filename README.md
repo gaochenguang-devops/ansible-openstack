@@ -302,6 +302,12 @@ ansible-playbook site.yml --ask-vault-pass
 - 支持 LVM、NFS、Ceph 后端
 - 配置卷备份服务（可选）
 
+### heat
+- 安装 Heat 编排服务
+- 支持 HOT 和 CloudFormation 模板
+- 提供基础设施即代码（IaC）功能
+- 自动化资源编排和管理
+
 ### horizon
 - 安装 Horizon Dashboard Web 界面
 - 配置 Apache WSGI

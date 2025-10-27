@@ -82,7 +82,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ============================================
 check_environment() {
     log_section "检查环境"
-    
+    source /root/admin-openrc
     # 检查是否加载了认证信息
     if [ -z "$OS_AUTH_URL" ]; then
         log_error "未加载 OpenStack 认证信息"
@@ -148,30 +148,30 @@ find_image_file() {
     
     # 1. 优先检查脚本当前目录
     if [ -f "$SCRIPT_DIR/$filename" ]; then
-        log_success "使用本地镜像: $SCRIPT_DIR/$filename"
+        log_success "使用本地镜像: $SCRIPT_DIR/$filename" >&2
         echo "$SCRIPT_DIR/$filename"
         return 0
     fi
     
     # 2. 检查 IMAGE_DIR 目录
     if [ -f "$IMAGE_DIR/$filename" ]; then
-        log_info "使用缓存镜像: $IMAGE_DIR/$filename"
+        log_info "使用缓存镜像: $IMAGE_DIR/$filename" >&2
         echo "$IMAGE_DIR/$filename"
         return 0
     fi
     
     # 3. 从网上下载
-    log_warning "本地未找到镜像文件: $filename"
-    log_info "开始下载镜像..."
-    log_info "URL: $url"
+    log_warning "本地未找到镜像文件: $filename" >&2
+    log_info "开始下载镜像..." >&2
+    log_info "URL: $url" >&2
     
     local filepath="$IMAGE_DIR/$filename"
     if wget -q --show-progress -O "$filepath" "$url"; then
-        log_success "下载完成: $filename"
+        log_success "下载完成: $filename" >&2
         echo "$filepath"
         return 0
     else
-        log_error "下载失败: $filename"
+        log_error "下载失败: $filename" >&2
         return 1
     fi
 }

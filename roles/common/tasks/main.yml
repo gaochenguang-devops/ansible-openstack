@@ -68,11 +68,6 @@
   args:
     warn: false
 
-- name: 安装 EPEL 源
-  yum:
-    name: epel-release
-    state: present
-
 - name: 安装基础软件包（逐个安装）
   yum:
     name: "{{ item }}"
@@ -155,17 +150,6 @@
     - { name: 'net.ipv4.conf.default.rp_filter', value: '0' }
     - { name: 'net.bridge.bridge-nf-call-iptables', value: '1' }
     - { name: 'net.bridge.bridge-nf-call-ip6tables', value: '1' }
-
-- name: 提示重启（如果 SELinux 状态改变）
-  debug:
-    msg: "SELinux 已禁用，建议重启系统使配置生效"
-  when: selinux_result.changed
-
-
-- name: 删除 EPEL 源（避免与 OpenStack 包冲突）
-  yum:
-    name: epel-release
-    state: absent
 
 - name: 删除 EPEL 源配置文件
   file:

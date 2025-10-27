@@ -32,7 +32,8 @@ controller03 ansible_host=192.168.10.30 ansible_user=root
 # ==================== 缓存层 ====================
 [memcached]
 controller01 ansible_host=192.168.10.10 ansible_user=root
-
+controller02 ansible_host=192.168.10.20 ansible_user=root
+controller03 ansible_host=192.168.10.30 ansible_user=root
 
 # ==================== OpenStack 控制层 ====================
 [keystone]
@@ -71,7 +72,6 @@ controller03 ansible_host=192.168.10.30 ansible_user=root
 # ==================== OpenStack 网络层 ====================
 [neutron_network]
 controller02 ansible_host=192.168.10.20 ansible_user=root
-controller03 ansible_host=192.168.10.30 ansible_user=root
 
 # ==================== OpenStack 存储层 ====================
 [cinder_volume]

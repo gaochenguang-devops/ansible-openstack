@@ -196,7 +196,19 @@
 - name: 配置 Nova（使用 ini_file 模式）
   include_tasks: configure.yml
 
-- name: 配置 Placement
+# Queens/Rocky/Stein: Placement 在 Nova 中
+- name: 配置 Nova Placement API (httpd) - Queens/Rocky/Stein
+  template:
+    src: 00-nova-placement-api.conf.j2
+    dest: /etc/httpd/conf.d/00-nova-placement-api.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: openstack_release in ['queens', 'rocky', 'stein']
+  notify: restart httpd
+
+# Train+: Placement 独立
+- name: 配置 Placement (Train+)
   template:
     src: placement.conf.j2
     dest: /etc/placement/placement.conf
@@ -206,24 +218,41 @@
   when: 
     - placement_packages is defined
     - placement_packages | length > 0
+    - openstack_release not in ['queens', 'rocky', 'stein']
   notify: restart httpd
 
-- name: 配置 Placement API (httpd)
+- name: 配置 Placement API (httpd) - Train+
   template:
     src: 00-placement-api.conf.j2
     dest: /etc/httpd/conf.d/00-placement-api.conf
     owner: root
     group: root
     mode: '0644'
+  when:
+    - placement_packages is defined
+    - placement_packages | length > 0
+    - openstack_release not in ['queens', 'rocky', 'stein']
   notify: restart httpd
 
-- name: 同步 Placement 数据库
+# Queens/Rocky/Stein: 使用 nova-manage
+- name: 同步 Nova Placement 数据库 - Queens/Rocky/Stein
+  command: su -s /bin/sh -c "nova-manage api_db sync" nova
+  become: yes
+  run_once: true
+  when: 
+    - openstack_release in ['queens', 'rocky', 'stein']
+    - nova_is_controller | bool
+  ignore_errors: yes
+
+# Train+: 使用 placement-manage
+- name: 同步 Placement 数据库 - Train+
   command: su -s /bin/sh -c "placement-manage db sync" placement
   become: yes
   run_once: true
   when: 
     - placement_packages is defined
     - placement_packages | length > 0
+    - openstack_release not in ['queens', 'rocky', 'stein']
   ignore_errors: yes
 
 - name: 同步 Nova API 数据库

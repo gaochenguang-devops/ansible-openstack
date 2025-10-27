@@ -1,0 +1,81 @@
+---
+# Heat 编排服务部署 Playbook
+# 独立部署 Heat 编排服务
+# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-orchestration.yml
+
+- name: 配置基础环境（如果需要）
+  hosts: heat
+  gather_facts: yes
+  tags: common
+  tasks:
+    - name: 检查基础环境
+      debug:
+        msg: "确保基础环境已配置"
+
+- name: 部署 Heat 编排服务
+  hosts: heat
+  gather_facts: yes
+  tags: heat
+  roles:
+    - heat
+
+- name: 验证 Heat 服务
+  hosts: heat[0]
+  gather_facts: no
+  tags: verify
+  tasks:
+    - name: 等待服务启动
+      pause:
+        seconds: 10
+
+    - name: 验证 Heat 服务列表
+      shell: |
+        source /root/admin-openrc
+        openstack orchestration service list
+      register: heat_service_list
+      changed_when: false
+      ignore_errors: yes
+
+    - name: 显示 Heat 服务列表
+      debug:
+        var: heat_service_list.stdout_lines
+      when: heat_service_list is defined and heat_service_list.stdout_lines is defined
+
+    - name: 验证 Heat 服务端点
+      shell: |
+        source /root/admin-openrc
+        openstack service list | grep -E 'orchestration|cloudformation'
+      register: heat_services
+      changed_when: false
+      ignore_errors: yes
+
+    - name: 显示 Heat 服务端点
+      debug:
+        var: heat_services.stdout_lines
+      when: heat_services is defined and heat_services.stdout_lines is defined
+
+    - name: 显示验证结果
+      debug:
+        msg:
+          - "=========================================="
+          - "✅ Heat 编排服务部署完成！"
+          - "=========================================="
+          - ""
+          - "服务端点："
+          - "  Heat API: http://{{ api_endpoint }}:8004"
+          - "  Heat CFN: http://{{ api_endpoint }}:8000"
+          - ""
+          - "验证命令："
+          - "  source /root/admin-openrc"
+          - "  openstack orchestration service list"
+          - "  openstack stack list"
+          - ""
+          - "测试创建栈："
+          - "  cd /opt/ansible-openstack/scripts/heat-examples"
+          - "  openstack stack create -t simple-instance.yaml test-stack"
+          - ""
+          - "查看栈状态："
+          - "  openstack stack list"
+          - "  openstack stack show test-stack"
+          - "=========================================="
+
