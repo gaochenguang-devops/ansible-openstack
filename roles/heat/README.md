@@ -36,10 +36,25 @@ Heat 是 OpenStack 的编排服务，提供基础设施即代码（IaC）功能�
 - 内存: 4GB+
 - 磁盘: 20GB+
 
+## 部署模式支持
+
+Heat role 同时支持**简单模式**和**高可用模式**，通过 `enable_ha` 变量自动切换：
+
+| 模式 | enable_ha | 部署节点 | API 端点 | 说明 |
+|------|-----------|---------|---------|------|
+| **简单模式** | `false` | controller | controller_ip | 测试/开发环境 |
+| **高可用模式** | `true` | heat 组 (3节点) | VIP | 生产环境 |
+
+**自动适配机制**:
+- `api_endpoint` 自动切换为 `controller_ip` 或 `vip_address`
+- 所有配置（数据库、RabbitMQ、端点）自动使用正确的地址
+- 无需修改 role 代码，只需配置 `enable_ha` 变量
+
 ## 使用方法
 
-### 1. 在 Playbook 中使用
+### 1. 简单模式部署
 
+**在 Playbook 中使用**:
 ```yaml
 - name: 部署 Heat 编排服务
   hosts: controller
@@ -47,7 +62,44 @@ Heat 是 OpenStack 的编排服务，提供基础设施即代码（IaC）功能�
     - heat
 ```
 
-### 2. 配置变量
+**配置**:
+```yaml
+# group_vars/all.yml
+enable_ha: false
+heat_password: "heat_pass"
+heat_db_password: "heat_db_pass"
+```
+
+**部署命令**:
+```bash
+ansible-playbook playbooks/deployment/site.yml --tags heat
+```
+
+### 2. 高可用模式部署
+
+**在 Playbook 中使用**:
+```yaml
+- name: 部署 Heat 编排服务
+  hosts: heat
+  roles:
+    - heat
+```
+
+**配置**:
+```yaml
+# group_vars/all.yml
+enable_ha: true
+vip_address: 192.168.10.100
+heat_password: "heat_pass"
+heat_db_password: "heat_db_pass"
+```
+
+**部署命令**:
+```bash
+ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml --tags heat
+```
+
+### 3. 配置变量
 
 在 `group_vars/all.yml` 中添加：
 
@@ -58,7 +110,7 @@ heat_db_password: "heat_db_pass"
 heat_domain_admin_password: "heat_domain_pass"
 ```
 
-### 3. 执行部署
+### 4. 执行部署
 
 ```bash
 # 完整部署

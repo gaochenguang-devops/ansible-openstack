@@ -4,7 +4,7 @@
 global_defs {
     router_id {{ inventory_hostname }}
     vrrp_skip_check_adv_addr
-    vrrp_strict
+    # vrrp_strict  # 禁用以允许服务流量通过 VIP
     vrrp_garp_interval 0
     vrrp_gna_interval 0
 }

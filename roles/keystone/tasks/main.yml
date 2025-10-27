@@ -61,9 +61,8 @@
 - name: 配置 Apache 监听地址（避免与 HAProxy 冲突）
   lineinfile:
     path: /etc/httpd/conf/httpd.conf
-    regexp: '^Listen\s+80'
+    regexp: '^Listen\s+80\s*$'
     line: "Listen {{ ansible_host }}:80"
-    backrefs: yes
   notify: restart httpd
 
 - name: 部署 Keystone WSGI 配置文件
