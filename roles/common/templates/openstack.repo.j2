@@ -1,14 +1,14 @@
 # OpenStack 主仓库
 [openstack-{{ openstack_release }}]
 name=OpenStack {{ openstack_release }} Repository
-baseurl=https://mirrors.aliyun.com/centos/7/cloud/$basearch/openstack-{{ openstack_release_rpm_version[openstack_release] }}/
+baseurl={{ centos_mirror }}/centos/7/cloud/$basearch/openstack-{{ openstack_release_rpm_version[openstack_release] }}/
 gpgcheck=0
 enabled=1
 
 # QEMU EV - 提供更新的 QEMU/KVM 虚拟化支持
 [centos-qemu-ev]
 name=CentOS-$releasever - QEMU EV
-baseurl=https://mirrors.aliyun.com/centos/$releasever/virt/$basearch/kvm-common/
+baseurl={{ centos_mirror }}/centos/$releasever/virt/$basearch/kvm-common/
 gpgcheck=0
 enabled=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-Virtualization
@@ -16,7 +16,7 @@ gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-Virtualization
 # Ceph 存储 - {{ ceph_release | capitalize }}
 [centos-ceph-{{ ceph_release }}]
 name=CentOS-$releasever - Ceph {{ ceph_release | capitalize }}
-baseurl=https://repo.huaweicloud.com/centos/7/storage/x86_64/ceph-{{ ceph_release }}/
+baseurl={{ centos_mirror }}/centos/7/storage/x86_64/ceph-{{ ceph_release }}/
 gpgcheck=0
 enabled=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-Storage
@@ -24,7 +24,7 @@ gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-Storage
 # NFS Ganesha 2.8 - 用于 NFS 共享存储
 [centos-nfs-ganesha28]
 name=CentOS-$releasever - NFS Ganesha 2.8
-baseurl=https://repo.huaweicloud.com/centos/7/storage/x86_64/nfs-ganesha-28/
+baseurl={{ centos_mirror }}/centos/7/storage/x86_64/nfs-ganesha-28/
 gpgcheck=0
 enabled=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-Storage
