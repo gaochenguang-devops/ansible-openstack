@@ -17,6 +17,8 @@ storage
 
 # 说明:
 # - controller: 控制节点，运行所有管理服务 + Neutron L3/DHCP agent
+#   包含: Keystone, Glance, Nova, Neutron, Cinder, Heat, Horizon
 # - compute: 计算节点，运行 Nova-compute + Neutron LinuxBridge agent
 # - storage: 存储节点，运行 Cinder-volume
 # - 网络服务 (Neutron) 自动部署在 controller 和 compute 节点上
+# - Heat 编排服务部署在 controller 节点上

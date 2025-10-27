@@ -58,6 +58,11 @@ controller01 ansible_host=192.168.10.10 ansible_user=root
 controller02 ansible_host=192.168.10.20 ansible_user=root
 controller03 ansible_host=192.168.10.30 ansible_user=root
 
+[heat]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+controller02 ansible_host=192.168.10.20 ansible_user=root
+controller03 ansible_host=192.168.10.30 ansible_user=root
+
 [horizon]
 controller02 ansible_host=192.168.10.20 ansible_user=root
 
@@ -85,6 +90,7 @@ glance
 nova_controller
 neutron_controller
 cinder_controller
+heat
 horizon
 
 [compute:children]

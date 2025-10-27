@@ -21,6 +21,7 @@ storage
 # - Nova 会自动检测为 All-in-One 模式
 # - 同时部署控制节点服务和计算节点服务
 # - 配置文件不会冲突，使用统一的 nova.conf.j2 模板
+# - 包含所有 OpenStack 服务: Keystone, Glance, Nova, Neutron, Cinder, Heat, Horizon
 #
 # 部署命令:
 #   ansible-playbook -i inventory/hosts.allinone playbooks/deployment/site.yml
@@ -28,8 +29,10 @@ storage
 # 验证命令:
 #   source /root/admin-openrc
 #   openstack compute service list
+#   openstack orchestration service list
 #
 # 预期输出:
 #   nova-scheduler  allinone01  enabled  up
 #   nova-conductor  allinone01  enabled  up
 #   nova-compute    allinone01  enabled  up
+#   heat-engine     allinone01  enabled  up
