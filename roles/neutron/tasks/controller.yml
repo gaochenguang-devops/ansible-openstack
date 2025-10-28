@@ -108,7 +108,19 @@
   run_once: true
   when: neutron_is_controller | bool
 
-- name: 启动并启用 Neutron Server
+- name: 确保其他 Neutron 服务不在控制节点启动
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  loop:
+    - neutron-linuxbridge-agent
+    - neutron-l3-agent
+    - neutron-dhcp-agent
+    - neutron-metadata-agent
+  ignore_errors: yes
+
+- name: 启动并启用 Neutron Server（仅控制节点）
   systemd:
     name: neutron-server
     state: started
@@ -118,3 +130,4 @@
   systemd:
     name: openstack-nova-api
     state: restarted
+  ignore_errors: yes

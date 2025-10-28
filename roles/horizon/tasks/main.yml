@@ -37,15 +37,22 @@
       - openstack-dashboard
     state: present
 
-- name: 安装 Heat Dashboard 插件（Train+）
+- name: 安装 Heat Dashboard 插件（当检测到 Heat 服务时）
   yum:
     name:
       - openstack-heat-ui
     state: present
   ignore_errors: yes
-  when: 
-    - service_deployed.heat | bool
-    - openstack_release in ['train', 'ussuri', 'victoria', 'wallaby']
+  when: service_deployed.heat | bool
+  register: heat_ui_install
+
+- name: 显示 Heat UI 安装结果
+  debug:
+    msg:
+      - "Heat 服务检测: {{ service_deployed.heat | bool }}"
+      - "Heat UI 安装状态: {{ 'Success' if heat_ui_install.rc | default(1) == 0 else 'Skipped or Failed' }}"
+      - "注意: Queens/Rocky/Stein 版本 Heat UI 已内置，Train+ 需要单独安装"
+  when: service_deployed.heat | bool
 
 - name: 配置 Horizon
   template:
@@ -148,7 +155,8 @@
     state: restarted
   when: 
     - service_deployed.heat | bool
-    - openstack_release in ['train', 'ussuri', 'victoria', 'wallaby']
+    - heat_ui_install is defined
+    - heat_ui_install.changed | default(false)
 
 - name: Build enabled services list for display
   set_fact:

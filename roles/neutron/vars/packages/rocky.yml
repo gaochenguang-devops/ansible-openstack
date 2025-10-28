@@ -7,10 +7,12 @@ neutron_controller_packages:
   - openstack-neutron-ml2
   - python2-neutronclient
 
-# 网络节点软件包
+# 网络节点软件包（不包含 neutron-server）
 neutron_network_packages:
-  - openstack-neutron
   - openstack-neutron-linuxbridge
+  - openstack-neutron-l3
+  - openstack-neutron-dhcp
+  - openstack-neutron-metering
   - ebtables
   - ipset
 

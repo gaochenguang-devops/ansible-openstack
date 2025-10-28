@@ -27,7 +27,19 @@
     mode: '0640'
   notify: restart neutron compute
 
-- name: 启动并启用 Neutron Linux Bridge 代理
+- name: 确保其他 Neutron 服务不在计算节点启动
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  loop:
+    - neutron-server
+    - neutron-l3-agent
+    - neutron-dhcp-agent
+    - neutron-metadata-agent
+  ignore_errors: yes
+
+- name: 启动并启用 Neutron Linux Bridge 代理（仅计算节点）
   systemd:
     name: neutron-linuxbridge-agent
     state: started
@@ -37,3 +49,20 @@
   systemd:
     name: openstack-nova-compute
     state: restarted
+  ignore_errors: yes
+
+- name: 显示计算节点服务状态
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Neutron 计算节点服务已启动"
+      - "=========================================="
+      - "运行的服务:"
+      - "  - neutron-linuxbridge-agent"
+      - ""
+      - "已停止的服务:"
+      - "  - neutron-server (仅在控制节点运行)"
+      - "  - neutron-l3-agent (仅在网络节点运行)"
+      - "  - neutron-dhcp-agent (仅在网络节点运行)"
+      - "  - neutron-metadata-agent (仅在网络节点运行)"
+      - "=========================================="

@@ -75,7 +75,14 @@
     - net.ipv4.conf.all.rp_filter
     - net.ipv4.conf.default.rp_filter
 
-- name: 启动并启用 Neutron 网络节点服务
+- name: 确保 neutron-server 不在网络节点上运行
+  systemd:
+    name: neutron-server
+    state: stopped
+    enabled: no
+  ignore_errors: yes
+
+- name: 启动并启用 Neutron 网络节点服务（仅网络节点）
   systemd:
     name: "{{ item }}"
     state: started
@@ -85,3 +92,19 @@
     - neutron-l3-agent
     - neutron-dhcp-agent
     - neutron-metadata-agent
+
+- name: 显示网络节点服务状态
+  debug:
+    msg:
+      - "=========================================="
+      - " Neutron 网络节点服务已启动"
+      - "=========================================="
+      - "运行的服务:"
+      - "  - neutron-linuxbridge-agent"
+      - "  - neutron-l3-agent"
+      - "  - neutron-dhcp-agent"
+      - "  - neutron-metadata-agent"
+      - ""
+      - "已停止的服务:"
+      - "  - neutron-server (仅在控制节点运行)"
+      - "=========================================="

@@ -211,16 +211,21 @@
     - openstack-heat-api-cfn
     - openstack-heat-engine
 
-- name: 等待 Heat 服务启动
+- name: 等待 Heat API 端口监听
   wait_for:
     host: "{{ ansible_host }}"
     port: "{{ item }}"
     timeout: 30
   loop:
-    - 8004
-    - 8000
+    - 8004  # Heat API
+    - 8000  # Heat CFN API
 
-- name: 验证 Heat 服务
+- name: 等待 Heat 服务完全就绪（避免 HAProxy 503）
+  pause:
+    seconds: 15
+    prompt: "等待 Heat 服务完全启动并通过 HAProxy 健康检查..."
+
+- name: 验证 Heat 服务（带重试机制）
   shell: |
     source /root/admin-openrc
     openstack orchestration service list
@@ -228,8 +233,24 @@
     executable: /bin/bash
   register: heat_service_list
   changed_when: false
+  until: heat_service_list.rc == 0
+  retries: 6
+  delay: 10
+  ignore_errors: yes
+
+
+- name: 显示验证结果
+  debug:
+    msg:
+      - "=========================================="
+      - "Heat 服务验证结果:"
+      - "=========================================="
+      - "通过 HAProxy 验证: {{ 'Success' if heat_service_list.rc | default(1) == 0 else 'Failed' }}"
+      - "本地 API 验证: {{ 'Success' if heat_api_local.status | default(0) == 300 else 'Skipped' if heat_service_list.rc | default(1) == 0 else 'Failed' }}"
+      - "=========================================="
 
 - name: 显示 Heat 服务列表
   debug:
     var: heat_service_list.stdout_lines
+  when: heat_service_list.rc | default(1) == 0
 

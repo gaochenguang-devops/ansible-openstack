@@ -6,9 +6,12 @@
 
 **原因分析**:
 1. ❌ 缺少 `openstack-heat-ui` 软件包（Train+ 版本需要）
+   - Queens/Rocky/Stein: Heat UI 已内置在 openstack-dashboard 中
+   - Train/Ussuri/Victoria/Wallaby: 需要单独安装 openstack-heat-ui
 2. ❌ 配置文件中未明确启用 Heat dashboard
 3. ❌ 缺少 Heat Orchestration API 版本配置
 4. ❌ 部署后未重启 Apache 加载 Heat 插件
+5. ❌ 未检测 Heat 服务是否实际部署
 
 ## 📋 修改内容
 
@@ -79,16 +82,22 @@ POLICY_FILES = {
 #### 安装 Heat Dashboard 插件
 
 ```yaml
-- name: 安装 Heat Dashboard 插件（Train+）
+- name: 安装 Heat Dashboard 插件（当检测到 Heat 服务时）
   yum:
     name:
       - openstack-heat-ui
     state: present
   ignore_errors: yes
-  when: openstack_release in ['train', 'ussuri', 'victoria', 'wallaby']
+  when: service_deployed.heat | bool
+  register: heat_ui_install
 ```
 
-**说明**: Train 及以上版本需要单独安装 `openstack-heat-ui` 软件包
+**说明**: 
+- **自动检测**: 基于 inventory 中的 Heat 服务检测结果
+- **版本兼容**: 
+  - Queens/Rocky/Stein: Heat UI 已内置，安装可能失败（正常）
+  - Train+: 必须单独安装 openstack-heat-ui
+- **错误忽略**: 使用 `ignore_errors: yes` 避免内置版本失败
 
 #### 检查 Heat Policy 文件
 
@@ -133,10 +142,16 @@ POLICY_FILES = {
   systemd:
     name: httpd
     state: restarted
-  when: openstack_release in ['train', 'ussuri', 'victoria', 'wallaby']
+  when: 
+    - service_deployed.heat | bool
+    - heat_ui_install is defined
+    - heat_ui_install.changed | default(false)
 ```
 
-**说明**: 安装 Heat UI 插件后需要重启 Apache 才能生效
+**说明**: 
+- **智能重启**: 只在实际安装了 Heat UI 时重启
+- **避免不必要重启**: 内置版本或安装失败时不重启
+- **条件判断**: 基于 `heat_ui_install.changed` 状态
 
 ---
 
