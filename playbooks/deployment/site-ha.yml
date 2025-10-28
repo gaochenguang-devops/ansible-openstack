@@ -82,84 +82,47 @@
     - glance
 
 # ==================== 阶段 8: OpenStack 计算服务 ====================
-- name: 部署 Nova 控制节点
-  hosts: nova_controller
+- name: 部署 Nova 服务
+  hosts: nova_controller:nova_compute
   gather_facts: yes
   tags:
     - nova
     - nova_controller
-    - compute
-  roles:
-    - role: nova
-      nova_role: controller
-
-- name: 部署 Nova 计算节点
-  hosts: nova_compute
-  gather_facts: yes
-  tags:
-    - nova
     - nova_compute
     - compute
   roles:
     - role: nova
-      nova_role: compute
+      # 不指定 nova_role，让其自动检测节点角色
+      # controller03 会被自动识别为既是控制节点又是计算节点
 
 # ==================== 阶段 9: OpenStack 网络服务 ====================
-- name: 部署 Neutron 控制节点
-  hosts: neutron_controller
+- name: 部署 Neutron 网络服务
+  hosts: neutron_controller:neutron_network:neutron_compute
   gather_facts: yes
   tags:
     - neutron
     - neutron_controller
-    - network
-  roles:
-    - role: neutron
-      neutron_role: controller
-
-- name: 部署 Neutron 网络节点
-  hosts: neutron_network
-  gather_facts: yes
-  tags:
-    - neutron
     - neutron_network
-    - network
-  roles:
-    - role: neutron
-      neutron_role: network
-
-- name: 部署 Neutron 计算节点
-  hosts: neutron_compute
-  gather_facts: yes
-  tags:
-    - neutron
     - neutron_compute
     - network
   roles:
     - role: neutron
-      neutron_role: compute
+      # 不指定 neutron_role，让其自动检测节点角色
+      # controller03 会被自动识别为既是控制节点又是计算节点
 
 # ==================== 阶段 10: OpenStack 块存储服务 ====================
-- name: 部署 Cinder 控制节点
-  hosts: cinder_controller
+- name: 部署 Cinder 块存储服务
+  hosts: cinder_controller:cinder_volume
   gather_facts: yes
   tags:
     - cinder
     - cinder_controller
-    - storage
-  roles:
-    - role: cinder
-      cinder_role: controller
-
-- name: 部署 Cinder 存储节点
-  hosts: cinder_volume
-  gather_facts: yes
-  tags:
-    - cinder
     - cinder_volume
     - storage
   roles:
     - role: cinder
-      cinder_role: volume
+      # 不指定 cinder_role，让其自动检测节点角色
+      # controller01 会被自动识别为既是控制节点又是存储节点
 
 # ==================== 阶段 11: OpenStack 编排服务 ====================
 - name: 部署 Heat 编排服务

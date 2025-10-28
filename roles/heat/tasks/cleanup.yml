@@ -1,0 +1,59 @@
+# -*- coding: utf-8 -*-
+---
+# Heat Cleanup Tasks
+
+- name: Stop Heat services
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - openstack-heat-api
+    - openstack-heat-api-cfn
+    - openstack-heat-engine
+  ignore_errors: yes
+
+- name: Remove Heat packages
+  yum:
+    name:
+      - openstack-heat-api
+      - openstack-heat-api-cfn
+      - openstack-heat-engine
+      # 不删除 python-heatclient，保留客户端工具避免影响其他组件
+    state: absent
+  ignore_errors: yes
+
+- name: Drop Heat database
+  mysql_db:
+    name: heat
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Heat database user
+  mysql_user:
+    name: heat
+    host: "%"
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Heat configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/heat
+    - /var/log/heat
+    - /var/lib/heat
+  ignore_errors: yes
+
+- name: Display Heat cleanup completion message
+  debug:
+    msg: "Heat cleanup completed"

@@ -15,7 +15,7 @@
 openstack stack create -t simple-instance.yaml \
   --parameter image=cirros \
   --parameter flavor=m1.tiny \
-  --parameter network=private-net \
+  --parameter network=private \
   simple-stack
 ```
 

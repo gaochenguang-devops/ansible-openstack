@@ -1,0 +1,214 @@
+# -*- coding: utf-8 -*-
+---
+# OpenStack Simple Mode Cleanup Playbook
+# Usage: ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml
+#
+# WARNING: This will remove all OpenStack services, configurations, and databases!
+# Use with caution!
+#
+# Recommended workflow:
+#   1. Run pre-cleanup-check.yml to verify safety
+#   2. Run backup-before-cleanup.yml to backup data
+#   3. Run this playbook to cleanup
+#   4. Run verify-cleanup.yml to verify results
+
+- name: Confirm cleanup operation
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display warning message
+      debug:
+        msg:
+          - "=========================================="
+          - "⚠️  WARNING: OpenStack Cleanup Operation"
+          - "=========================================="
+          - "This will remove ALL OpenStack services!"
+          - ""
+          - "Will be deleted:"
+          - "  ❌ All virtual machines and instances"
+          - "  ❌ All volumes, networks, images"
+          - "  ❌ All service configurations"
+          - "  ❌ All databases and data"
+          - "  ❌ All service packages"
+          - ""
+          - "📋 Cleanup order:"
+          - "  1. OpenStack services (Horizon → Heat → Cinder → Neutron → Nova → Glance → Keystone)"
+          - "  2. Infrastructure (Memcached → RabbitMQ → MariaDB)"
+          - ""
+          - "Recommended: Run backup-before-cleanup.yml first!"
+          - "=========================================="
+          - "Press Ctrl+C then 'A' to abort"
+          - "Or wait 15 seconds to continue..."
+          - "=========================================="
+    
+    - name: Wait for user confirmation
+      pause:
+        seconds: 15
+    
+    - name: Start cleanup timer
+      set_fact:
+        cleanup_start_time: "{{ ansible_date_time.epoch }}"
+
+# ==================== Stage 1: OpenStack Services Cleanup ====================
+- name: Stage 1 - Cleanup OpenStack Services
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display stage information
+      debug:
+        msg:
+          - "=========================================="
+          - "📦 Stage 1: OpenStack Services Cleanup"
+          - "=========================================="
+          - "Cleaning up application layer services..."
+          - "=========================================="
+
+- name: Cleanup Horizon Dashboard
+  hosts: controller
+  gather_facts: no
+  tags:
+    - horizon
+    - dashboard
+  tasks:
+    - name: Display progress
+      debug:
+        msg: "🔄 Cleaning up Horizon Dashboard..."
+    
+    - name: Include Horizon cleanup tasks
+      include_role:
+        name: horizon
+        tasks_from: cleanup
+    
+    - name: Display completion
+      debug:
+        msg: "✅ Horizon cleanup completed"
+
+- name: Cleanup Heat Orchestration Service
+  hosts: controller
+  gather_facts: no
+  tags:
+    - heat
+    - orchestration
+  tasks:
+    - name: Include Heat cleanup tasks
+      include_role:
+        name: heat
+        tasks_from: cleanup
+
+- name: Cleanup Cinder Block Storage Service
+  hosts: controller,storage
+  gather_facts: no
+  tags:
+    - cinder
+    - storage
+  tasks:
+    - name: Include Cinder cleanup tasks
+      include_role:
+        name: cinder
+        tasks_from: cleanup
+
+- name: Cleanup Neutron Network Service
+  hosts: controller,compute
+  gather_facts: no
+  tags:
+    - neutron
+    - network
+  tasks:
+    - name: Include Neutron cleanup tasks
+      include_role:
+        name: neutron
+        tasks_from: cleanup
+
+- name: Cleanup Nova Compute Service
+  hosts: controller,compute
+  gather_facts: no
+  tags:
+    - nova
+    - compute
+  tasks:
+    - name: Include Nova cleanup tasks
+      include_role:
+        name: nova
+        tasks_from: cleanup
+
+- name: Cleanup Glance Image Service
+  hosts: controller
+  gather_facts: no
+  tags:
+    - glance
+    - image
+  tasks:
+    - name: Include Glance cleanup tasks
+      include_role:
+        name: glance
+        tasks_from: cleanup
+
+- name: Cleanup Keystone Identity Service
+  hosts: controller
+  gather_facts: no
+  tags:
+    - keystone
+    - identity
+  tasks:
+    - name: Include Keystone cleanup tasks
+      include_role:
+        name: keystone
+        tasks_from: cleanup
+
+# ==================== Stage 2: Infrastructure Services Cleanup ====================
+- name: Cleanup Memcached
+  hosts: controller
+  gather_facts: no
+  tags:
+    - memcached
+    - cache
+  tasks:
+    - name: Include Memcached cleanup tasks
+      include_role:
+        name: memcached
+        tasks_from: cleanup
+
+- name: Cleanup RabbitMQ
+  hosts: controller
+  gather_facts: no
+  tags:
+    - rabbitmq
+    - messaging
+  tasks:
+    - name: Include RabbitMQ cleanup tasks
+      include_role:
+        name: rabbitmq
+        tasks_from: cleanup
+
+- name: Cleanup MariaDB
+  hosts: controller
+  gather_facts: no
+  tags:
+    - mariadb
+    - database
+  tasks:
+    - name: Include MariaDB cleanup tasks
+      include_role:
+        name: mariadb
+        tasks_from: cleanup
+
+# ==================== Stage 3: Final Cleanup ====================
+- name: Display cleanup completion message
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display completion message
+      debug:
+        msg:
+          - "=========================================="
+          - "OpenStack Cleanup Completed!"
+          - "=========================================="
+          - "All OpenStack services have been removed"
+          - "All configurations have been deleted"
+          - "All databases have been dropped"
+          - "=========================================="
+          - "Next steps:"
+          - "1. Verify no OpenStack processes are running"
+          - "2. Check for any remaining configuration files"
+          - "3. You can now redeploy OpenStack if needed"
+          - "=========================================="

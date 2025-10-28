@@ -2,11 +2,25 @@
 # Neutron 部署入口 - 根据 neutron_role 选择部署模式
 # 支持 All-in-One 模式（控制节点和计算节点在同一台机器）
 
-- name: 自动检测节点角色（兼容旧版）
+- name: Determine MariaDB host group
   set_fact:
-    neutron_is_controller: "{{ 'controller' in group_names }}"
-    neutron_is_compute: "{{ 'compute' in group_names }}"
-    neutron_is_network: "{{ 'controller' in group_names }}"  # 控制节点默认包含网络节点
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+  run_once: true
+
+- name: Create Neutron database and user
+  include_tasks: database.yml
+  when: 
+    - "'controller' in group_names or 'neutron_controller' in group_names"
+    - inventory_hostname == groups['controller'][0] or inventory_hostname == groups['neutron_controller'][0]
+
+- name: 自动检测节点角色（兼容简单模式和高可用模式）
+  set_fact:
+    neutron_is_controller: "{{ 'controller' in group_names or 'neutron_controller' in group_names }}"
+    neutron_is_compute: "{{ 'compute' in group_names or 'neutron_compute' in group_names }}"
+    # 网络节点检测逻辑：
+    # - 简单模式：controller 组的节点默认包含网络功能
+    # - 高可用模式：只有在 neutron_network 或 network 组中的节点才是网络节点
+    neutron_is_network: "{{ ('neutron_network' in group_names) or ('network' in group_names) or ('controller' in group_names and 'neutron_controller' not in group_names) }}"
   when: neutron_role is not defined
 
 - name: 手动指定角色模式
@@ -53,23 +67,6 @@
 - name: 配置 Nova 的 Neutron 集成
   include_tasks: configure_nova.yml
   when: neutron_is_controller | bool
-
-- name: Neutron 部署完成
-  debug:
-    msg:
-      - "=========================================="
-      - "✅ Neutron 网络服务部署完成！"
-      - "=========================================="
-      - "部署模式:"
-      - "  控制节点: {{ neutron_is_controller }}"
-      - "  计算节点: {{ neutron_is_compute }}"
-      - "  网络节点: {{ neutron_is_network }}"
-      - ""
-      - "验证命令:"
-      - "  source /root/admin-openrc"
-      - "  openstack network agent list"
-      - "  openstack network list"
-      - "=========================================="
 
 - name: Neutron 部署完成
   debug:

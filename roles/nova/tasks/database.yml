@@ -1,0 +1,74 @@
+---
+# Create Nova databases and users
+
+- name: Create Nova API database
+  mysql_db:
+    name: nova_api
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+
+- name: Create Nova database
+  mysql_db:
+    name: nova
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+
+- name: Create Nova Cell0 database
+  mysql_db:
+    name: nova_cell0
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+
+- name: Create Placement database
+  mysql_db:
+    name: placement
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+
+- name: Create Nova database user
+  mysql_user:
+    name: nova
+    password: "{{ nova_db_password }}"
+    priv: 'nova_api.*:ALL/nova.*:ALL/nova_cell0.*:ALL'
+    host: "{{ item }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  loop:
+    - localhost
+    - '%'
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+
+- name: Create Placement database user
+  mysql_user:
+    name: placement
+    password: "{{ placement_password }}"
+    priv: 'placement.*:ALL'
+    host: "{{ item }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  loop:
+    - localhost
+    - '%'
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true

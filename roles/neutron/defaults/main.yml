@@ -6,6 +6,7 @@
 
 neutron_common_config_base:
   # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'bind_host', value: '{{ ansible_host }}' }
   - { section: 'DEFAULT', option: 'core_plugin', value: 'ml2' }
   - { section: 'DEFAULT', option: 'service_plugins', value: 'router' }
   - { section: 'DEFAULT', option: 'allow_overlapping_ips', value: 'true' }

@@ -31,7 +31,9 @@
     backup: yes
   loop: "{{ nova_controller_config }}"
   when: nova_is_controller | bool
-  notify: restart nova controller
+  notify:
+    - restart nova controller
+    - restart nova consoleauth
 
 - name: 配置 Nova 计算节点选项
   ini_file:

@@ -1,0 +1,40 @@
+# -*- coding: utf-8 -*-
+---
+# Horizon Cleanup Tasks
+
+- name: Stop Horizon services
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - httpd
+  ignore_errors: yes
+
+- name: Remove Horizon packages
+  yum:
+    name:
+      - openstack-dashboard
+      - python-django-horizon
+    state: absent
+  ignore_errors: yes
+
+- name: Remove Horizon configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/openstack-dashboard
+    - /usr/share/openstack-dashboard
+    - /var/log/horizon
+  ignore_errors: yes
+
+- name: Remove Apache configuration for Horizon
+  file:
+    path: /etc/httpd/conf.d/openstack-dashboard.conf
+    state: absent
+  ignore_errors: yes
+
+- name: Display Horizon cleanup completion message
+  debug:
+    msg: "Horizon cleanup completed"

@@ -1,4 +1,13 @@
 ---
+- name: Determine MariaDB host group
+  set_fact:
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+  run_once: true
+
+- name: Create Glance database and user
+  include_tasks: database.yml
+  when: inventory_hostname == groups['controller'][0]
+
 - name: 加载版本特定配置
   include_vars: "versions/{{ openstack_release }}.yml"
   failed_when: false

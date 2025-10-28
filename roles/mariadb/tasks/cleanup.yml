@@ -1,0 +1,35 @@
+# -*- coding: utf-8 -*-
+---
+# MariaDB Cleanup Tasks
+
+- name: Stop MariaDB service
+  systemd:
+    name: mariadb
+    state: stopped
+    enabled: no
+  ignore_errors: yes
+
+- name: Remove MariaDB packages
+  yum:
+    name:
+      - mariadb
+      - mariadb-server
+      - mariadb-galera-server
+      - galera
+      - python2-PyMySQL
+    state: absent
+  ignore_errors: yes
+
+- name: Remove MariaDB data and configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/my.cnf.d
+    - /var/lib/mysql
+    - /var/log/mariadb
+  ignore_errors: yes
+
+- name: Display MariaDB cleanup completion message
+  debug:
+    msg: "MariaDB cleanup completed"

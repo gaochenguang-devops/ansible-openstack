@@ -1,0 +1,143 @@
+---
+# Verify OpenStack cleanup results
+# Usage: ansible-playbook -i inventory/hosts playbooks/cleanup/verify-cleanup.yml
+
+- name: Verify OpenStack cleanup results
+  hosts: openstack
+  gather_facts: yes
+  vars:
+    verification_failed: []
+  
+  tasks:
+    - name: Check for OpenStack processes
+      shell: ps aux | grep -E "(nova|neutron|cinder|glance|keystone|heat|horizon)" | grep -v grep
+      register: openstack_processes
+      failed_when: false
+      changed_when: false
+    
+    - name: Record OpenStack process check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['OpenStack processes still running'] }}"
+      when: openstack_processes.stdout_lines | length > 0
+    
+    - name: Check for OpenStack services
+      shell: systemctl list-units --all | grep -E "(openstack|nova|neutron|cinder|glance|keystone|heat)" | grep -v grep
+      register: openstack_services
+      failed_when: false
+      changed_when: false
+    
+    - name: Record OpenStack service check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['OpenStack services still exist'] }}"
+      when: openstack_services.stdout_lines | length > 0
+    
+    - name: Check for configuration directories
+      stat:
+        path: "{{ item }}"
+      register: config_dirs
+      loop:
+        - /etc/keystone
+        - /etc/glance
+        - /etc/nova
+        - /etc/neutron
+        - /etc/cinder
+        - /etc/heat
+        - /etc/openstack-dashboard
+    
+    - name: Record configuration directory check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['Configuration directories still exist: ' + item.item] }}"
+      when: item.stat.exists
+      loop: "{{ config_dirs.results }}"
+    
+    - name: Check for network bridges
+      shell: ip link show type bridge | grep -E "(br-|brq-)"
+      register: network_bridges
+      failed_when: false
+      changed_when: false
+    
+    - name: Record network bridge check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['Network bridges still exist'] }}"
+      when: network_bridges.stdout_lines | length > 0
+    
+    - name: Check for network namespaces
+      shell: ip netns list
+      register: network_namespaces
+      failed_when: false
+      changed_when: false
+    
+    - name: Record network namespace check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['Network namespaces still exist'] }}"
+      when: network_namespaces.stdout_lines | length > 0
+    
+    - name: Check for LVM volumes
+      shell: vgs | grep cinder-volumes
+      register: lvm_volumes
+      failed_when: false
+      changed_when: false
+    
+    - name: Record LVM volume check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['Cinder LVM volumes still exist'] }}"
+      when: lvm_volumes.rc == 0
+
+- name: Check database cleanup (on database host)
+  hosts: controller[0]:mariadb[0]
+  gather_facts: no
+  vars:
+    verification_failed: []
+  
+  tasks:
+    - name: Check for OpenStack databases
+      shell: |
+        mysql -uroot -p{{ mysql_root_password }} -e "SHOW DATABASES" | grep -E "(keystone|glance|nova|neutron|cinder|heat)"
+      register: openstack_databases
+      failed_when: false
+      changed_when: false
+      no_log: true
+    
+    - name: Record database check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['OpenStack databases still exist'] }}"
+      when: openstack_databases.stdout_lines | length > 0
+    
+    - name: Check for OpenStack database users
+      shell: |
+        mysql -uroot -p{{ mysql_root_password }} -e "SELECT user,host FROM mysql.user" | grep -E "(keystone|glance|nova|neutron|cinder|heat)"
+      register: openstack_users
+      failed_when: false
+      changed_when: false
+      no_log: true
+    
+    - name: Record database user check
+      set_fact:
+        verification_failed: "{{ verification_failed + ['OpenStack database users still exist'] }}"
+      when: openstack_users.stdout_lines | length > 0
+
+- name: Generate verification report
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Collect all verification results
+      set_fact:
+        all_failures: "{{ groups['openstack'] | map('extract', hostvars, 'verification_failed') | select | list }}"
+    
+    - name: Display verification report
+      debug:
+        msg:
+          - "=========================================="
+          - "OpenStack Cleanup Verification Report"
+          - "=========================================="
+          - "{% if all_failures | length == 0 %}✅ All verification checks PASSED{% else %}❌ Some verification checks FAILED{% endif %}"
+          - ""
+          - "{% if all_failures | length > 0 %}Failed checks:{% for failure in all_failures %}  - {{ failure }}{% endfor %}{% endif %}"
+          - ""
+          - "Manual verification commands:"
+          - "  ps aux | grep openstack"
+          - "  systemctl list-units --all | grep openstack"
+          - "  ls -la /etc/ | grep -E 'nova|neutron|cinder|glance|keystone'"
+          - "  ip netns list"
+          - "  ip link show type bridge"
+          - "=========================================="

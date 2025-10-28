@@ -478,15 +478,35 @@ bash scripts/清理资源/cleanup-openstack-resources.sh
 
 清理内容：虚拟机、卷、网络、镜像、安全组、密钥对等
 
-### 完全清理（谨慎使用）
+### 服务完全清理（谨慎使用）
 
 删除所有 OpenStack 服务、数据库和配置：
 
+#### 简单模式清理
+
 ```bash
-ansible-playbook playbooks/maintenance/cleanup.yml
+# 完整清理所有服务
+ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml
+
+# 只清理 OpenStack 服务，保留基础设施
+ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml \
+  --tags "horizon,heat,cinder,neutron,nova,glance,keystone"
+```
+
+#### 高可用模式清理
+
+```bash
+# 完整清理所有 HA 服务
+ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml
+
+# 只清理 OpenStack 服务，保留基础设施和负载均衡
+ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml \
+  --tags "horizon,heat,cinder,neutron,nova,glance,keystone"
 ```
 
 ⚠️ **警告**: 此操作会删除所有数据，不可恢复！
+
+**详细说明**: [清理剧本使用指南](playbooks/cleanup/README.md) 📖
 
 ## 许可证
 

@@ -305,6 +305,14 @@
     - openstack-nova-conductor
     - openstack-nova-novncproxy
 
+- name: 启动并启用 consoleauth 服务 (Queens only)
+  systemd:
+    name: openstack-nova-consoleauth
+    state: started
+    enabled: yes
+  when: openstack_release == 'queens'
+  ignore_errors: yes
+
 - name: 重启 httpd 以加载 Placement API
   systemd: 
     name: httpd

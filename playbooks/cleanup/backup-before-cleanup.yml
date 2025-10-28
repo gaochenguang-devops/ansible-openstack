@@ -1,0 +1,106 @@
+---
+# Backup important data before cleanup
+# Usage: ansible-playbook -i inventory/hosts playbooks/cleanup/backup-before-cleanup.yml
+
+- name: Backup OpenStack databases and configurations
+  hosts: controller[0]:mariadb[0]
+  gather_facts: yes
+  vars:
+    backup_dir: "/root/openstack_backup_{{ ansible_date_time.date }}_{{ ansible_date_time.hour }}{{ ansible_date_time.minute }}"
+  
+  tasks:
+    - name: Create backup directory
+      file:
+        path: "{{ backup_dir }}"
+        state: directory
+        mode: '0700'
+    
+    - name: Backup all OpenStack databases
+      shell: |
+        mysqldump --all-databases > {{ backup_dir }}/all_databases.sql
+        mysqldump keystone > {{ backup_dir }}/keystone.sql
+        mysqldump glance > {{ backup_dir }}/glance.sql
+        mysqldump nova_api > {{ backup_dir }}/nova_api.sql
+        mysqldump nova > {{ backup_dir }}/nova.sql
+        mysqldump nova_cell0 > {{ backup_dir }}/nova_cell0.sql
+        mysqldump neutron > {{ backup_dir }}/neutron.sql
+        mysqldump cinder > {{ backup_dir }}/cinder.sql
+        mysqldump heat > {{ backup_dir }}/heat.sql 2>/dev/null || true
+      args:
+        executable: /bin/bash
+      environment:
+        MYSQL_PWD: "{{ mysql_root_password }}"
+      ignore_errors: yes
+    
+    - name: Backup OpenStack configurations
+      archive:
+        path:
+          - /etc/keystone
+          - /etc/glance
+          - /etc/nova
+          - /etc/neutron
+          - /etc/cinder
+          - /etc/heat
+          - /etc/openstack-dashboard
+        dest: "{{ backup_dir }}/openstack_configs.tar.gz"
+        format: gz
+      ignore_errors: yes
+    
+    - name: Backup Glance images list
+      shell: |
+        source /root/admin-openrc
+        openstack image list --long > {{ backup_dir }}/image_list.txt
+      args:
+        executable: /bin/bash
+      ignore_errors: yes
+    
+    - name: Backup network configuration
+      shell: |
+        source /root/admin-openrc
+        openstack network list --long > {{ backup_dir }}/network_list.txt
+        openstack router list --long > {{ backup_dir }}/router_list.txt
+        openstack security group list --long > {{ backup_dir }}/security_group_list.txt
+      args:
+        executable: /bin/bash
+      ignore_errors: yes
+    
+    - name: Backup volume list
+      shell: |
+        source /root/admin-openrc
+        openstack volume list --long > {{ backup_dir }}/volume_list.txt
+        openstack volume snapshot list --long > {{ backup_dir }}/snapshot_list.txt
+      args:
+        executable: /bin/bash
+      ignore_errors: yes
+    
+    - name: Backup server list
+      shell: |
+        source /root/admin-openrc
+        openstack server list --all-projects --long > {{ backup_dir }}/server_list.txt
+      args:
+        executable: /bin/bash
+      ignore_errors: yes
+    
+    - name: Compress backup directory
+      archive:
+        path: "{{ backup_dir }}"
+        dest: "{{ backup_dir }}.tar.gz"
+        format: gz
+        remove: no
+    
+    - name: Display backup information
+      debug:
+        msg:
+          - "=========================================="
+          - "Backup completed!"
+          - "=========================================="
+          - "Backup location: {{ backup_dir }}.tar.gz"
+          - "Backup size: {{ (ansible_facts['stat']['size'] | default(0) / 1024 / 1024) | round(2) }} MB"
+          - ""
+          - "Backup includes:"
+          - "  - All databases"
+          - "  - All configurations"
+          - "  - Resource lists"
+          - ""
+          - "To restore: tar -xzf {{ backup_dir }}.tar.gz"
+          - "=========================================="

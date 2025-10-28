@@ -5,6 +5,7 @@
 
 heat_config_base:
   # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'bind_host', value: '{{ ansible_host }}' }
   - { section: 'DEFAULT', option: 'transport_url', value: 'rabbit://{{ rabbitmq_user }}:{{ rabbitmq_password }}@{{ api_endpoint }}:5672/' }
   - { section: 'DEFAULT', option: 'heat_metadata_server_url', value: 'http://{{ api_endpoint }}:8000' }
   - { section: 'DEFAULT', option: 'heat_waitcondition_server_url', value: 'http://{{ api_endpoint }}:8000/v1/waitcondition' }

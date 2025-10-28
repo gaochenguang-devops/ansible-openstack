@@ -1,0 +1,28 @@
+# -*- coding: utf-8 -*-
+---
+# Memcached Cleanup Tasks
+
+- name: Stop Memcached service
+  systemd:
+    name: memcached
+    state: stopped
+    enabled: no
+  ignore_errors: yes
+
+- name: Remove Memcached packages
+  yum:
+    name:
+      - memcached
+      - python-memcached
+    state: absent
+  ignore_errors: yes
+
+- name: Remove Memcached configuration
+  file:
+    path: /etc/sysconfig/memcached
+    state: absent
+  ignore_errors: yes
+
+- name: Display Memcached cleanup completion message
+  debug:
+    msg: "Memcached cleanup completed"

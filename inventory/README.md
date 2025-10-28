@@ -25,37 +25,7 @@
 
 ### 1. hosts - 简单模式
 
-**适用场景**: 测试、开发环境
-
-**架构**:
-```
-controller01 (192.168.10.10)
-  - 所有控制服务 (Keystone, Glance, Nova, Neutron, Cinder, Heat, Horizon)
-  - MariaDB, RabbitMQ, Memcached
-
-compute01 (192.168.10.20)
-  - Nova Compute
-  - Neutron Agent
-```
-
-**部署命令**:
-```bash
-ansible-playbook playbooks/deployment/site.yml
-```
-
-**配置示例**:
-```ini
-[controller]
-controller01 ansible_host=192.168.10.10 ansible_user=root
-
-[compute]
-compute01 ansible_host=192.168.10.20 ansible_user=root
-
-[storage]
-controller01 ansible_host=192.168.10.10 ansible_user=root
-```
-
-### 2. hosts.allinone - All-in-One 模式
+### 1. hosts.allinone - All-in-One 模式
 
 **适用场景**: 单节点测试环境
 
@@ -83,7 +53,7 @@ allinone01 ansible_host=192.168.10.10 ansible_user=root
 allinone01 ansible_host=192.168.10.10 ansible_user=root
 ```
 
-### 3. hosts.ha - 高可用模式
+### 2. hosts.ha - 高可用模式
 
 **适用场景**: 生产环境
 

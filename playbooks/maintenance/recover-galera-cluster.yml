@@ -1,0 +1,202 @@
+---
+# MariaDB Galera 集群恢复 Playbook
+# 用于重启后集群无法启动的情况
+
+- name: 恢复 MariaDB Galera 集群
+  hosts: mariadb
+  gather_facts: yes
+  serial: 1
+  vars_files:
+    - ../deployment/group_vars/all.yml
+  tasks:
+    - name: 停止所有 MariaDB 服务
+      systemd:
+        name: mariadb
+        state: stopped
+      ignore_errors: yes
+
+    - name: 等待服务完全停止
+      wait_for:
+        timeout: 5
+      delegate_to: localhost
+
+- name: 检查集群状态并选择引导节点
+  hosts: mariadb
+  gather_facts: yes
+  vars_files:
+    - ../deployment/group_vars/all.yml
+  tasks:
+    - name: 检查 grastate.dat 中的 seqno
+      shell: cat /var/lib/mysql/grastate.dat | grep seqno | awk '{print $2}'
+      register: seqno_result
+      ignore_errors: yes
+
+    - name: 显示各节点的 seqno
+      debug:
+        msg: "{{ inventory_hostname }}: seqno={{ seqno_result.stdout }}"
+
+- name: 确定引导节点
+  hosts: mariadb[0]
+  gather_facts: no
+  tasks:
+    - name: 收集所有节点的 seqno 到字典
+      set_fact:
+        all_seqnos: "{{ dict(groups['mariadb'] | map('extract', hostvars) | map(attribute='seqno_result.stdout') | zip(groups['mariadb'])) }}"
+      run_once: true
+
+    - name: 找出 seqno 最大的节点
+      set_fact:
+        bootstrap_node: "{{ groups['mariadb'] | map('extract', hostvars, 'seqno_result') | map(attribute='stdout') | map('int') | zip(groups['mariadb']) | sort | last | last }}"
+      run_once: true
+
+    - name: 显示选定的引导节点
+      debug:
+        msg: 
+          - "=========================================="
+          - "所有节点 seqno:"
+          - "{% for host in groups['mariadb'] %}{{ host }}: {{ hostvars[host]['seqno_result']['stdout'] }}{% endfor %}"
+          - "=========================================="
+          - "引导节点: {{ bootstrap_node }} (seqno={{ hostvars[bootstrap_node]['seqno_result']['stdout'] }})"
+          - "=========================================="
+      run_once: true
+
+    - name: 将引导节点信息广播到所有节点
+      set_fact:
+        selected_bootstrap_node: "{{ bootstrap_node }}"
+      delegate_to: "{{ item }}"
+      delegate_facts: true
+      loop: "{{ groups['mariadb'] }}"
+      run_once: true
+
+- name: 设置引导标志
+  hosts: mariadb
+  gather_facts: no
+  tasks:
+    - name: 设置节点为引导节点
+      set_fact:
+        is_bootstrap_node: "{{ inventory_hostname == selected_bootstrap_node }}"
+
+- name: 步骤1 - 启动引导节点
+  hosts: mariadb
+  gather_facts: no
+  vars_files:
+    - ../deployment/group_vars/all.yml
+  tasks:
+    - name: 在引导节点上启动集群
+      command: galera_new_cluster
+      when: is_bootstrap_node | bool
+      register: bootstrap_result
+      ignore_errors: yes
+
+    - name: 如果 galera_new_cluster 不可用，使用 bootstrap 方式
+      systemd:
+        name: mariadb@bootstrap
+        state: started
+      when: 
+        - is_bootstrap_node | bool
+        - bootstrap_result is failed
+      ignore_errors: yes
+
+    - name: 如果都失败，使用普通方式启动
+      systemd:
+        name: mariadb
+        state: started
+      when: 
+        - is_bootstrap_node | bool
+        - bootstrap_result is failed
+
+    - name: 等待引导节点启动
+      wait_for:
+        port: 3306
+        host: "{{ ansible_host }}"
+        timeout: 60
+      when: is_bootstrap_node | bool
+      delegate_to: localhost
+
+    - name: 验证引导节点已完全就绪
+      shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_local_state_comment';" | grep Synced
+      register: bootstrap_ready
+      until: bootstrap_ready.rc == 0
+      retries: 10
+      delay: 3
+      when: is_bootstrap_node | bool
+      changed_when: false
+
+    - name: 显示引导节点启动成功
+      debug:
+        msg: "引导节点 {{ inventory_hostname }} 已成功启动并达到 Synced 状态"
+      when: is_bootstrap_node | bool
+
+- name: 步骤2 - 启动其他节点
+  hosts: mariadb
+  gather_facts: no
+  vars_files:
+    - ../deployment/group_vars/all.yml
+  tasks:
+    - name: 额外等待引导节点稳定（所有节点都等待）
+      wait_for:
+        timeout: 5
+      delegate_to: localhost
+
+    - name: 启动其他节点
+      systemd:
+        name: mariadb
+        state: started
+      when: not (is_bootstrap_node | bool)
+
+    - name: 等待其他节点端口就绪
+      wait_for:
+        port: 3306
+        host: "{{ ansible_host }}"
+        timeout: 60
+      when: not (is_bootstrap_node | bool)
+      delegate_to: localhost
+
+    - name: 等待其他节点加入集群
+      wait_for:
+        timeout: 15
+      when: not (is_bootstrap_node | bool)
+      delegate_to: localhost
+
+- name: 验证集群状态
+  hosts: mariadb[0]
+  gather_facts: no
+  vars_files:
+    - ../deployment/group_vars/all.yml
+  tasks:
+    - name: 检查集群大小
+      shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_cluster_size';" | grep wsrep_cluster_size | awk '{print $2}'
+      register: cluster_size
+      changed_when: false
+
+    - name: 检查集群状态
+      shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_cluster_status';" | grep wsrep_cluster_status | awk '{print $2}'
+      register: cluster_status
+      changed_when: false
+
+    - name: 检查节点状态
+      shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_local_state_comment';" | grep wsrep_local_state_comment | awk '{print $2}'
+      register: node_status
+      changed_when: false
+
+    - name: 显示集群状态
+      debug:
+        msg:
+          - "=========================================="
+          - "MariaDB Galera 集群状态"
+          - "=========================================="
+          - "集群节点数: {{ cluster_size.stdout }}"
+          - "集群状态: {{ cluster_status.stdout }}"
+          - "节点状态: {{ node_status.stdout }}"
+          - "=========================================="
+          - "{% if cluster_size.stdout|int == groups['mariadb']|length %}✅ 集群恢复成功！{% else %}⚠️ 集群节点数不完整{% endif %}"
+          - "=========================================="
+
+    - name: 验证集群恢复
+      assert:
+        that:
+          - cluster_size.stdout|int == groups['mariadb']|length
+          - cluster_status.stdout == 'Primary'
+          - node_status.stdout == 'Synced'
+        fail_msg: "集群恢复失败，请检查日志"
+        success_msg: "集群恢复成功！"

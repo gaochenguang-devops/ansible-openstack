@@ -13,15 +13,6 @@
   include_tasks: cluster.yml
   when: enable_ha
 
-- name: 确定 MariaDB 主机组
-  set_fact:
-    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
-  run_once: true
-
-- name: 创建数据库和用户
-  include_tasks: databases.yml
-  when: inventory_hostname == groups[mariadb_group][0]
-
 - name: 检查 MariaDB 服务状态
   command: systemctl status mariadb
   register: mariadb_status

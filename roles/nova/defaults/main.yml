@@ -11,6 +11,8 @@ nova_common_config_base:
   - { section: 'DEFAULT', option: 'my_ip', value: '{{ ansible_host }}' }
   - { section: 'DEFAULT', option: 'use_neutron', value: 'true' }
   - { section: 'DEFAULT', option: 'firewall_driver', value: 'nova.virt.firewall.NoopFirewallDriver' }
+  - { section: 'DEFAULT', option: 'osapi_compute_listen', value: '{{ ansible_host }}' }
+  - { section: 'DEFAULT', option: 'metadata_listen', value: '{{ ansible_host }}' }
   
   # [api] 段
   - { section: 'api', option: 'auth_strategy', value: 'keystone' }
@@ -27,8 +29,10 @@ nova_common_config_base:
   
   # [vnc] 段
   - { section: 'vnc', option: 'enabled', value: 'true' }
-  - { section: 'vnc', option: 'server_listen', value: '0.0.0.0' }
+  - { section: 'vnc', option: 'server_listen', value: '{{ ansible_host }}' }
   - { section: 'vnc', option: 'server_proxyclient_address', value: '$my_ip' }
+  - { section: 'vnc', option: 'novncproxy_host', value: '{{ ansible_host }}' }
+  - { section: 'vnc', option: 'novncproxy_port', value: '6080' }
   - { section: 'vnc', option: 'novncproxy_base_url', value: 'http://{{ api_endpoint }}:6080/vnc_auto.html' }
   
   # [glance] 段

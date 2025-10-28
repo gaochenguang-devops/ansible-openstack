@@ -10,6 +10,17 @@ WEBROOT = '/dashboard/'
 LOCAL_PATH = '/tmp'
 SECRET_KEY='{{ horizon_secret_key }}'
 
+# Enable dashboards based on deployed services
+HORIZON_CONFIG['dashboards'] = ('project', 'admin', 'settings',)
+HORIZON_CONFIG['default_dashboard'] = 'project'
+
+# Disable services that are not deployed
+{% if not service_deployed.cinder | default(true) %}
+OPENSTACK_CINDER_FEATURES = {
+    'enable_backup': False,
+}
+{% endif %}
+
 CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.memcached.MemcachedCache',
@@ -39,9 +50,11 @@ OPENSTACK_HYPERVISOR_FEATURES = {
     'enable_quotas': True
 }
 
+{% if service_deployed.cinder | default(true) %}
 OPENSTACK_CINDER_FEATURES = {
     'enable_backup': {{ 'True' if cinder_enable_backup else 'False' }},
 }
+{% endif %}
 
 OPENSTACK_NEUTRON_NETWORK = {
     'enable_router': True,
@@ -57,6 +70,13 @@ OPENSTACK_NEUTRON_NETWORK = {
     'supported_vnic_types': ['*'],
     'physical_networks': [],
 }
+
+{% if service_deployed.heat | default(true) %}
+# Heat Orchestration configuration
+OPENSTACK_HEAT_STACK = {
+    'enable_user_pass': True,
+}
+{% endif %}
 
 API_RESULT_LIMIT = 1000
 API_RESULT_PAGE_SIZE = 20
@@ -79,8 +99,15 @@ CSRF_COOKIE_SECURE = False
 # OpenStack API versions
 OPENSTACK_API_VERSIONS = {
     "identity": 3,
+{% if service_deployed.glance | default(true) %}
     "image": 2,
+{% endif %}
+{% if service_deployed.cinder | default(true) %}
     "volume": 3,
+{% endif %}
+{% if service_deployed.heat | default(true) %}
+    "orchestration": 1,
+{% endif %}
 }
 
 # Keystone multi-domain support
@@ -91,10 +118,21 @@ OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = 'Default'
 POLICY_FILES_PATH = '/etc/openstack-dashboard'
 POLICY_FILES = {
     'identity': 'keystone_policy.json',
+{% if service_deployed.nova | default(true) %}
     'compute': 'nova_policy.json',
+{% endif %}
+{% if service_deployed.cinder | default(true) %}
     'volume': 'cinder_policy.json',
+{% endif %}
+{% if service_deployed.glance | default(true) %}
     'image': 'glance_policy.json',
+{% endif %}
+{% if service_deployed.neutron | default(true) %}
     'network': 'neutron_policy.json',
+{% endif %}
+{% if service_deployed.heat | default(true) %}
+    'orchestration': 'heat_policy.json',
+{% endif %}
 }
 
 LOGGING = {

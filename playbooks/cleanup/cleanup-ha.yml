@@ -1,0 +1,261 @@
+# -*- coding: utf-8 -*-
+---
+# OpenStack High Availability Mode Cleanup Playbook
+# Usage: ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml
+#
+# WARNING: This will remove all OpenStack services, configurations, and databases!
+# Use with caution!
+
+- name: Confirm cleanup operation
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display warning message
+      debug:
+        msg:
+          - "=========================================="
+          - "WARNING: OpenStack HA Cleanup Operation"
+          - "=========================================="
+          - "This will remove ALL OpenStack HA services!"
+          - "- All HA configurations will be deleted"
+          - "- All cluster databases will be dropped"
+          - "- All data will be lost"
+          - "- Load balancers will be removed"
+          - "- Cluster services will be stopped"
+          - "=========================================="
+          - "Press Ctrl+C and 'A' to abort"
+          - "Or wait 10 seconds to continue..."
+          - "=========================================="
+    
+    - name: Wait for user confirmation
+      pause:
+        seconds: 10
+
+# ==================== Stage 1: OpenStack Services Cleanup ====================
+- name: Cleanup Horizon Dashboard
+  hosts: horizon
+  gather_facts: no
+  tags:
+    - horizon
+    - dashboard
+  tasks:
+    - name: Include Horizon cleanup tasks
+      include_role:
+        name: horizon
+        tasks_from: cleanup
+
+- name: Cleanup Heat Orchestration Service
+  hosts: heat
+  gather_facts: no
+  tags:
+    - heat
+    - orchestration
+  tasks:
+    - name: Include Heat cleanup tasks
+      include_role:
+        name: heat
+        tasks_from: cleanup
+
+- name: Cleanup Cinder Block Storage Service on storage nodes
+  hosts: cinder_volume
+  gather_facts: no
+  tags:
+    - cinder
+    - cinder_volume
+    - storage
+  tasks:
+    - name: Include Cinder cleanup tasks
+      include_role:
+        name: cinder
+        tasks_from: cleanup
+
+- name: Cleanup Cinder Block Storage Service on controller
+  hosts: cinder_controller
+  gather_facts: no
+  tags:
+    - cinder
+    - cinder_controller
+    - storage
+  tasks:
+    - name: Include Cinder cleanup tasks
+      include_role:
+        name: cinder
+        tasks_from: cleanup
+
+- name: Cleanup Neutron Network Service on compute nodes
+  hosts: neutron_compute
+  gather_facts: no
+  tags:
+    - neutron
+    - neutron_compute
+    - network
+  tasks:
+    - name: Include Neutron cleanup tasks
+      include_role:
+        name: neutron
+        tasks_from: cleanup
+
+- name: Cleanup Neutron Network Service on network nodes
+  hosts: neutron_network
+  gather_facts: no
+  tags:
+    - neutron
+    - neutron_network
+    - network
+  tasks:
+    - name: Include Neutron cleanup tasks
+      include_role:
+        name: neutron
+        tasks_from: cleanup
+
+- name: Cleanup Neutron Network Service on controller
+  hosts: neutron_controller
+  gather_facts: no
+  tags:
+    - neutron
+    - neutron_controller
+    - network
+  tasks:
+    - name: Include Neutron cleanup tasks
+      include_role:
+        name: neutron
+        tasks_from: cleanup
+
+- name: Cleanup Nova Compute Service on compute nodes
+  hosts: nova_compute
+  gather_facts: no
+  tags:
+    - nova
+    - nova_compute
+    - compute
+  tasks:
+    - name: Include Nova cleanup tasks
+      include_role:
+        name: nova
+        tasks_from: cleanup
+
+- name: Cleanup Nova Compute Service on controller
+  hosts: nova_controller
+  gather_facts: no
+  tags:
+    - nova
+    - nova_controller
+    - compute
+  tasks:
+    - name: Include Nova cleanup tasks
+      include_role:
+        name: nova
+        tasks_from: cleanup
+
+- name: Cleanup Glance Image Service
+  hosts: glance
+  gather_facts: no
+  tags:
+    - glance
+    - image
+  tasks:
+    - name: Include Glance cleanup tasks
+      include_role:
+        name: glance
+        tasks_from: cleanup
+
+- name: Cleanup Keystone Identity Service
+  hosts: keystone
+  gather_facts: no
+  tags:
+    - keystone
+    - identity
+  tasks:
+    - name: Include Keystone cleanup tasks
+      include_role:
+        name: keystone
+        tasks_from: cleanup
+
+# ==================== Stage 2: Infrastructure Services Cleanup ====================
+- name: Cleanup Memcached
+  hosts: memcached
+  gather_facts: no
+  tags:
+    - memcached
+    - cache
+  tasks:
+    - name: Include Memcached cleanup tasks
+      include_role:
+        name: memcached
+        tasks_from: cleanup
+
+- name: Cleanup RabbitMQ Cluster
+  hosts: rabbitmq
+  gather_facts: no
+  tags:
+    - rabbitmq
+    - messaging
+  tasks:
+    - name: Include RabbitMQ cleanup tasks
+      include_role:
+        name: rabbitmq
+        tasks_from: cleanup
+
+- name: Cleanup MariaDB Galera Cluster
+  hosts: mariadb
+  gather_facts: no
+  tags:
+    - mariadb
+    - database
+  tasks:
+    - name: Include MariaDB cleanup tasks
+      include_role:
+        name: mariadb
+        tasks_from: cleanup
+
+# ==================== Stage 3: Load Balancer and HA Services Cleanup ====================
+- name: Cleanup Keepalived
+  hosts: keepalived
+  gather_facts: no
+  tags:
+    - keepalived
+    - ha
+  tasks:
+    - name: Include Keepalived cleanup tasks
+      include_role:
+        name: keepalived
+        tasks_from: cleanup
+
+- name: Cleanup HAProxy
+  hosts: haproxy
+  gather_facts: no
+  tags:
+    - haproxy
+    - loadbalancer
+  tasks:
+    - name: Include HAProxy cleanup tasks
+      include_role:
+        name: haproxy
+        tasks_from: cleanup
+
+# ==================== Stage 4: Final Cleanup ====================
+- name: Display cleanup completion message
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display completion message
+      debug:
+        msg:
+          - "=========================================="
+          - "OpenStack HA Cleanup Completed!"
+          - "=========================================="
+          - "All OpenStack HA services have been removed"
+          - "- Load balancers (HAProxy) removed"
+          - "- High availability (Keepalived) removed"
+          - "- Database cluster (MariaDB Galera) removed"
+          - "- Message queue cluster (RabbitMQ) removed"
+          - "- All OpenStack services removed"
+          - "- All configurations deleted"
+          - "- All databases dropped"
+          - "=========================================="
+          - "Next steps:"
+          - "1. Verify no OpenStack processes are running"
+          - "2. Check for any remaining configuration files"
+          - "3. Verify VIP is released"
+          - "4. You can now redeploy OpenStack if needed"
+          - "=========================================="

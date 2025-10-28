@@ -1,0 +1,113 @@
+# -*- coding: utf-8 -*-
+---
+# Neutron Cleanup Tasks
+
+- name: Stop Neutron services on controller
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - neutron-server
+    - neutron-linuxbridge-agent
+    - neutron-dhcp-agent
+    - neutron-metadata-agent
+    - neutron-l3-agent
+  when: "'controller' in group_names or 'neutron_controller' in group_names"
+  ignore_errors: yes
+
+- name: Stop Neutron services on network nodes
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - neutron-linuxbridge-agent
+    - neutron-dhcp-agent
+    - neutron-metadata-agent
+    - neutron-l3-agent
+  when: "'network' in group_names or 'neutron_network' in group_names"
+  ignore_errors: yes
+
+- name: Stop Neutron services on compute nodes
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - neutron-linuxbridge-agent
+  when: "'compute' in group_names or 'neutron_compute' in group_names"
+  ignore_errors: yes
+
+- name: Remove Neutron packages on controller
+  yum:
+    name:
+      - openstack-neutron
+      - openstack-neutron-ml2
+      - openstack-neutron-linuxbridge
+      # 不删除 python-neutronclient，保留客户端工具避免影响其他组件
+    state: absent
+  when: "'controller' in group_names or 'neutron_controller' in group_names"
+  ignore_errors: yes
+
+- name: Remove Neutron packages on network and compute nodes
+  yum:
+    name:
+      - openstack-neutron-linuxbridge
+      - ebtables
+      - ipset
+    state: absent
+  when: "'compute' in group_names or 'network' in group_names or 'neutron_network' in group_names or 'neutron_compute' in group_names"
+  ignore_errors: yes
+
+- name: Clean up Neutron-specific Linux Bridge interfaces
+  shell: |
+    # 只删除 Neutron 创建的网桥（通常以 brq- 开头）
+    for bridge in $(ip link show type bridge | grep -oP '^[0-9]+: \Kbrq[^:]+'); do
+      ip link set $bridge down 2>/dev/null || true
+      ip link delete $bridge 2>/dev/null || true
+    done
+  ignore_errors: yes
+
+- name: Clean up Neutron network namespaces
+  shell: |
+    # 只删除 Neutron 网络命名空间（qrouter-, qdhcp-, qlbaas-, fip-, snat-）
+    for ns in $(ip netns list | awk '{print $1}' | grep -E '^(qrouter-|qdhcp-|qlbaas-|fip-|snat-)'); do
+      ip netns delete $ns 2>/dev/null || true
+    done
+  ignore_errors: yes
+
+- name: Drop Neutron database
+  mysql_db:
+    name: neutron
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Neutron database user
+  mysql_user:
+    name: neutron
+    host: "%"
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Neutron configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/neutron
+    - /var/log/neutron
+    - /var/lib/neutron
+  ignore_errors: yes
+
+- name: Display Neutron cleanup completion message
+  debug:
+    msg: "Neutron cleanup completed"

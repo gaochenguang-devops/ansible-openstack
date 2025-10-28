@@ -6,7 +6,7 @@
 
 glance_common_config_base:
   # [DEFAULT] 段
-  - { section: 'DEFAULT', option: 'bind_host', value: '0.0.0.0' }
+  - { section: 'DEFAULT', option: 'bind_host', value: '{{ ansible_host }}' }
   
   # [database] 段
   - { section: 'database', option: 'connection', value: 'mysql+pymysql://glance:{{ glance_db_password }}@{{ api_endpoint }}/glance' }

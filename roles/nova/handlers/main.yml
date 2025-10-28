@@ -8,11 +8,23 @@
     - openstack-nova-scheduler
     - openstack-nova-conductor
     - openstack-nova-novncproxy
+  when: nova_is_controller | default(false)
+  ignore_errors: yes
+
+- name: restart nova consoleauth
+  systemd:
+    name: openstack-nova-consoleauth
+    state: restarted
+  when:
+    - nova_is_controller | default(false)
+    - openstack_release == 'queens'
+  ignore_errors: yes
 
 - name: restart nova compute
   systemd:
     name: openstack-nova-compute
     state: restarted
+  when: nova_is_compute | default(false)
 
 - name: restart httpd
   systemd:

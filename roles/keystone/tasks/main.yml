@@ -1,4 +1,13 @@
 ---
+- name: Determine MariaDB host group
+  set_fact:
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+  run_once: true
+
+- name: Create Keystone database and user
+  include_tasks: database.yml
+  when: inventory_hostname == groups['controller'][0]
+
 - name: 加载版本特定配置
   include_vars: "versions/{{ openstack_release }}.yml"
   failed_when: false
@@ -80,6 +89,26 @@
     state: started
     enabled: yes
 
+- name: 等待 Keystone 服务端口就绪
+  wait_for:
+    port: 5000
+    host: "{{ ansible_host }}"
+    delay: 3
+    timeout: 60
+    state: started
+  register: keystone_port_check
+
+- name: 等待 Keystone API 完全就绪
+  uri:
+    url: "http://{{ api_endpoint }}:5000/v3"
+    status_code: 200,300
+    validate_certs: no
+  register: keystone_api_check
+  until: keystone_api_check.status in [200, 300]
+  retries: 10
+  delay: 3
+  run_once: true
+
 - name: 创建 admin-openrc 环境变量文件
   template:
     src: admin-openrc.j2
@@ -97,6 +126,9 @@
     executable: /bin/bash
   register: demo_project
   changed_when: "'demo' in demo_project.stdout and 'id' in demo_project.stdout"
+  until: demo_project.rc == 0
+  retries: 5
+  delay: 5
   run_once: true
 
 - name: 创建 demo 用户
@@ -108,6 +140,9 @@
     executable: /bin/bash
   register: demo_user
   changed_when: "'demo' in demo_user.stdout and 'id' in demo_user.stdout"
+  until: demo_user.rc == 0
+  retries: 5
+  delay: 3
   run_once: true
 
 - name: 创建 user 角色
@@ -119,6 +154,9 @@
     executable: /bin/bash
   register: user_role
   changed_when: "'user' in user_role.stdout and 'id' in user_role.stdout"
+  until: user_role.rc == 0
+  retries: 5
+  delay: 3
   run_once: true
 
 - name: 为 demo 用户分配 user 角色
@@ -130,6 +168,9 @@
   register: role_assignment
   changed_when: false
   failed_when: role_assignment.rc != 0 and 'already has role' not in role_assignment.stderr
+  until: role_assignment.rc == 0 or 'already has role' in role_assignment.stderr
+  retries: 5
+  delay: 3
   run_once: true
 
 - name: Keystone 部署完成

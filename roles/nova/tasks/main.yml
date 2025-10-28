@@ -2,10 +2,21 @@
 # Nova 部署入口 - 根据 nova_role 选择部署模式
 # 支持 All-in-One 模式（控制节点和计算节点在同一台机器）
 
-- name: 自动检测节点角色（兼容旧版）
+- name: Determine MariaDB host group
   set_fact:
-    nova_is_controller: "{{ 'controller' in group_names }}"
-    nova_is_compute: "{{ 'compute' in group_names }}"
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+  run_once: true
+
+- name: Create Nova databases and users
+  include_tasks: database.yml
+  when: 
+    - "'controller' in group_names or 'nova_controller' in group_names"
+    - inventory_hostname == groups['controller'][0] or inventory_hostname == groups['nova_controller'][0]
+
+- name: 自动检测节点角色（兼容简单模式和高可用模式）
+  set_fact:
+    nova_is_controller: "{{ 'controller' in group_names or 'nova_controller' in group_names }}"
+    nova_is_compute: "{{ 'compute' in group_names or 'nova_compute' in group_names }}"
   when: nova_role is not defined
 
 - name: 手动指定角色模式

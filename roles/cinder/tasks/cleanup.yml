@@ -1,0 +1,119 @@
+# -*- coding: utf-8 -*-
+---
+# Cinder Cleanup Tasks
+
+- name: Stop Cinder services on controller
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - openstack-cinder-api
+    - openstack-cinder-scheduler
+  when: "'controller' in group_names or 'cinder_controller' in group_names"
+  ignore_errors: yes
+
+- name: Stop Cinder services on storage nodes
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - openstack-cinder-volume
+    - openstack-cinder-backup
+    - target
+    - cinder-loopback
+  when: "'storage' in group_names or 'cinder_volume' in group_names"
+  ignore_errors: yes
+
+- name: 卸载回环设备（如果使用）
+  block:
+    - name: 获取回环设备名称
+      shell: "losetup -j /var/lib/cinder/cinder-volumes.img | awk -F: '{print $1}'"
+      register: loop_device_name
+      failed_when: false
+      changed_when: false
+
+    - name: 卸载回环设备
+      command: "losetup -d {{ loop_device_name.stdout }}"
+      when: loop_device_name.stdout != ""
+      ignore_errors: yes
+
+    - name: 删除回环设备镜像文件
+      file:
+        path: /var/lib/cinder/cinder-volumes.img
+        state: absent
+      ignore_errors: yes
+
+    - name: 删除 cinder-loopback systemd 服务文件
+      file:
+        path: /etc/systemd/system/cinder-loopback.service
+        state: absent
+      ignore_errors: yes
+
+    - name: 重新加载 systemd 配置
+      systemd:
+        daemon_reload: yes
+      ignore_errors: yes
+  when: "'storage' in group_names or 'cinder_volume' in group_names"
+
+- name: Remove Cinder packages on controller
+  yum:
+    name:
+      - openstack-cinder
+      # 不删除 python-cinderclient，保留客户端工具避免影响其他组件
+    state: absent
+  when: "'controller' in group_names or 'cinder_controller' in group_names"
+  ignore_errors: yes
+
+- name: Remove Cinder packages on storage nodes
+  yum:
+    name:
+      - openstack-cinder
+      - targetcli
+      - python-keystone
+    state: absent
+  when: "'storage' in group_names or 'cinder_volume' in group_names"
+  ignore_errors: yes
+
+- name: Remove Cinder LVM volume group
+  lvg:
+    vg: cinder-volumes
+    state: absent
+  when: "'storage' in group_names or 'cinder_volume' in group_names"
+  ignore_errors: yes
+
+- name: Drop Cinder database
+  mysql_db:
+    name: cinder
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Cinder database user
+  mysql_user:
+    name: cinder
+    host: "%"
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Cinder configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/cinder
+    - /var/log/cinder
+    - /var/lib/cinder
+  ignore_errors: yes
+
+- name: Display Cinder cleanup completion message
+  debug:
+    msg: "Cinder cleanup completed"

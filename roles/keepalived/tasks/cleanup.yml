@@ -1,0 +1,30 @@
+# -*- coding: utf-8 -*-
+---
+# Keepalived Cleanup Tasks
+
+- name: Stop Keepalived service
+  systemd:
+    name: keepalived
+    state: stopped
+    enabled: no
+  ignore_errors: yes
+
+- name: Remove Keepalived packages
+  yum:
+    name:
+      - keepalived
+    state: absent
+  ignore_errors: yes
+
+- name: Remove Keepalived configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/keepalived
+    - /var/log/keepalived
+  ignore_errors: yes
+
+- name: Display Keepalived cleanup completion message
+  debug:
+    msg: "Keepalived cleanup completed"

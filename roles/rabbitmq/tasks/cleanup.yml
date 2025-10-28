@@ -1,0 +1,39 @@
+# -*- coding: utf-8 -*-
+---
+# RabbitMQ Cleanup Tasks
+
+- name: Stop RabbitMQ service
+  systemd:
+    name: rabbitmq-server
+    state: stopped
+    enabled: no
+  ignore_errors: yes
+
+- name: Remove RabbitMQ application
+  shell: rabbitmqctl stop_app
+  ignore_errors: yes
+
+- name: Reset RabbitMQ node
+  shell: rabbitmqctl reset
+  ignore_errors: yes
+
+- name: Remove RabbitMQ packages
+  yum:
+    name:
+      - rabbitmq-server
+    state: absent
+  ignore_errors: yes
+
+- name: Remove RabbitMQ data and configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/rabbitmq
+    - /var/lib/rabbitmq
+    - /var/log/rabbitmq
+  ignore_errors: yes
+
+- name: Display RabbitMQ cleanup completion message
+  debug:
+    msg: "RabbitMQ cleanup completed"

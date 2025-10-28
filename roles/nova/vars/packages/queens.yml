@@ -6,6 +6,7 @@ nova_controller_packages:
   - openstack-nova-api
   - openstack-nova-conductor
   - openstack-nova-scheduler
+  - openstack-nova-console  # Queens requires console services (includes consoleauth)
   - openstack-nova-placement-api  # Queens 中 Placement 在 Nova
   - python2-novaclient  # Python 2
   - openstack-nova-novncproxy

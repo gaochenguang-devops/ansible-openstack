@@ -6,6 +6,7 @@
 
 cinder_common_config_base:
   # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'osapi_volume_listen', value: '{{ ansible_host }}' }
   - { section: 'DEFAULT', option: 'transport_url', value: 'rabbit://{{ rabbitmq_user }}:{{ rabbitmq_password }}@{{ api_endpoint }}:5672/' }
   - { section: 'DEFAULT', option: 'my_ip', value: '{{ ansible_host }}' }
   - { section: 'DEFAULT', option: 'enabled_backends', value: 'lvm' }

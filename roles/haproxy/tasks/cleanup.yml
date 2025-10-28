@@ -1,0 +1,30 @@
+# -*- coding: utf-8 -*-
+---
+# HAProxy Cleanup Tasks
+
+- name: Stop HAProxy service
+  systemd:
+    name: haproxy
+    state: stopped
+    enabled: no
+  ignore_errors: yes
+
+- name: Remove HAProxy packages
+  yum:
+    name:
+      - haproxy
+    state: absent
+  ignore_errors: yes
+
+- name: Remove HAProxy configuration
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/haproxy
+    - /var/log/haproxy
+  ignore_errors: yes
+
+- name: Display HAProxy cleanup completion message
+  debug:
+    msg: "HAProxy cleanup completed"

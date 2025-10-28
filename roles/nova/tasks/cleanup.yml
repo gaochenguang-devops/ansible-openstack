@@ -1,0 +1,87 @@
+# -*- coding: utf-8 -*-
+---
+# Nova Cleanup Tasks
+
+- name: Stop Nova services on controller
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - openstack-nova-api
+    - openstack-nova-scheduler
+    - openstack-nova-conductor
+    - openstack-nova-novncproxy
+    - openstack-nova-consoleauth
+  when: "'controller' in group_names or 'nova_controller' in group_names"
+  ignore_errors: yes
+
+- name: Stop Nova services on compute nodes
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - openstack-nova-compute
+    - libvirtd
+  when: "'compute' in group_names or 'nova_compute' in group_names"
+  ignore_errors: yes
+
+- name: Remove Nova packages on controller
+  yum:
+    name:
+      - openstack-nova-api
+      - openstack-nova-conductor
+      - openstack-nova-novncproxy
+      - openstack-nova-scheduler
+      # 不删除 python-novaclient，保留客户端工具避免影响其他组件
+    state: absent
+  when: "'controller' in group_names or 'nova_controller' in group_names"
+  ignore_errors: yes
+
+- name: Remove Nova packages on compute nodes
+  yum:
+    name:
+      - openstack-nova-compute
+    state: absent
+  when: "'compute' in group_names or 'nova_compute' in group_names"
+  ignore_errors: yes
+
+- name: Drop Nova databases
+  mysql_db:
+    name: "{{ item }}"
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  with_items:
+    - nova_api
+    - nova
+    - nova_cell0
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Nova database user
+  mysql_user:
+    name: nova
+    host: "%"
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Nova configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/nova
+    - /var/log/nova
+    - /var/lib/nova
+  ignore_errors: yes
+
+- name: Display Nova cleanup completion message
+  debug:
+    msg: "Nova cleanup completed"

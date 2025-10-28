@@ -1,0 +1,145 @@
+---
+# Pre-cleanup safety checks
+# Usage: ansible-playbook -i inventory/hosts playbooks/cleanup/pre-cleanup-check.yml
+
+- name: Pre-cleanup safety checks
+  hosts: openstack
+  gather_facts: yes
+  vars:
+    warnings: []
+    critical_issues: []
+  
+  tasks:
+    - name: Check if OpenStack services are running
+      shell: systemctl list-units --state=running | grep -E "(openstack|nova|neutron|cinder|glance|keystone|heat|horizon)" | wc -l
+      register: running_services_count
+      changed_when: false
+      failed_when: false
+    
+    - name: Record running services
+      set_fact:
+        warnings: "{{ warnings + ['Found ' + running_services_count.stdout + ' running OpenStack services'] }}"
+      when: running_services_count.stdout | int > 0
+    
+    - name: Check for active virtual machines
+      shell: |
+        source /root/admin-openrc
+        openstack server list --all-projects -f value | wc -l
+      args:
+        executable: /bin/bash
+      register: vm_count
+      changed_when: false
+      failed_when: false
+      when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+    
+    - name: Record active VMs
+      set_fact:
+        warnings: "{{ warnings + ['Found ' + vm_count.stdout + ' active virtual machines that will be deleted'] }}"
+      when: 
+        - vm_count is defined
+        - vm_count.stdout is defined
+        - vm_count.stdout | int > 0
+    
+    - name: Check for volumes
+      shell: |
+        source /root/admin-openrc
+        openstack volume list --all-projects -f value | wc -l
+      args:
+        executable: /bin/bash
+      register: volume_count
+      changed_when: false
+      failed_when: false
+      when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+    
+    - name: Record volumes
+      set_fact:
+        warnings: "{{ warnings + ['Found ' + volume_count.stdout + ' volumes that will be deleted'] }}"
+      when: 
+        - volume_count is defined
+        - volume_count.stdout is defined
+        - volume_count.stdout | int > 0
+    
+    - name: Check for network resources
+      shell: |
+        source /root/admin-openrc
+        echo "Networks: $(openstack network list -f value | wc -l)"
+        echo "Routers: $(openstack router list -f value | wc -l)"
+        echo "Floating IPs: $(openstack floating ip list -f value | wc -l)"
+      args:
+        executable: /bin/bash
+      register: network_resources
+      changed_when: false
+      failed_when: false
+      when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+    
+    - name: Check for production indicators
+      stat:
+        path: "{{ item }}"
+      register: production_files
+      loop:
+        - /etc/openstack/production
+        - /root/.openstack_production
+      failed_when: false
+    
+    - name: Record production environment
+      set_fact:
+        critical_issues: "{{ critical_issues + ['PRODUCTION ENVIRONMENT DETECTED!'] }}"
+      when: production_files.results | selectattr('stat.exists') | list | length > 0
+    
+    - name: Check backup status
+      stat:
+        path: /root/openstack_backup_latest.tar.gz
+      register: backup_file
+      failed_when: false
+    
+    - name: Record backup status
+      set_fact:
+        warnings: "{{ warnings + ['No recent backup found - recommend running backup-before-cleanup.yml first'] }}"
+      when: not backup_file.stat.exists
+    
+    - name: Check disk space
+      shell: df -h / | tail -1 | awk '{print $5}' | sed 's/%//'
+      register: disk_usage
+      changed_when: false
+    
+    - name: Record disk space warning
+      set_fact:
+        warnings: "{{ warnings + ['Disk usage is ' + disk_usage.stdout + '% - ensure enough space for cleanup operations'] }}"
+      when: disk_usage.stdout | int > 80
+
+- name: Generate pre-cleanup report
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Collect all warnings and issues
+      set_fact:
+        all_warnings: "{{ groups['openstack'] | map('extract', hostvars, 'warnings') | select | flatten | list }}"
+        all_critical: "{{ groups['openstack'] | map('extract', hostvars, 'critical_issues') | select | flatten | list }}"
+    
+    - name: Display pre-cleanup report
+      debug:
+        msg:
+          - "=========================================="
+          - "Pre-Cleanup Safety Check Report"
+          - "=========================================="
+          - ""
+          - "{% if all_critical | length > 0 %}🛑 CRITICAL ISSUES:{% for issue in all_critical %}  ❌ {{ issue }}{% endfor %}{% endif %}"
+          - ""
+          - "{% if all_warnings | length > 0 %}⚠️  WARNINGS:{% for warning in all_warnings %}  ⚠️  {{ warning }}{% endfor %}{% endif %}"
+          - ""
+          - "{% if all_critical | length == 0 and all_warnings | length == 0 %}✅ No critical issues or warnings detected{% endif %}"
+          - ""
+          - "Recommended actions before cleanup:"
+          - "  1. Run backup: ansible-playbook playbooks/cleanup/backup-before-cleanup.yml"
+          - "  2. Review active resources in Horizon Dashboard"
+          - "  3. Export important data (images, volumes)"
+          - "  4. Document current configuration"
+          - "  5. Notify users of planned downtime"
+          - ""
+          - "{% if all_critical | length > 0 %}❌ CLEANUP NOT RECOMMENDED - Address critical issues first{% else %}✅ Safe to proceed with cleanup{% endif %}"
+          - "=========================================="
+    
+    - name: Fail if critical issues detected
+      fail:
+        msg: "Critical issues detected! Cleanup aborted for safety."
+      when: all_critical | length > 0

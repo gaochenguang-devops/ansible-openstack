@@ -1,0 +1,56 @@
+# -*- coding: utf-8 -*-
+---
+# Glance Cleanup Tasks
+
+- name: Stop Glance services
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  with_items:
+    - openstack-glance-api
+    - openstack-glance-registry
+  ignore_errors: yes
+
+- name: Remove Glance packages
+  yum:
+    name:
+      - openstack-glance
+      # 不删除 python-glanceclient，保留客户端工具避免影响其他组件
+    state: absent
+  ignore_errors: yes
+
+- name: Drop Glance database
+  mysql_db:
+    name: glance
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Glance database user
+  mysql_user:
+    name: glance
+    host: "%"
+    state: absent
+    login_host: "{{ database_host | default('127.0.0.1') }}"
+    login_user: root
+    login_password: "{{ mariadb_root_password }}"
+  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  ignore_errors: yes
+
+- name: Remove Glance configuration files
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - /etc/glance
+    - /var/log/glance
+    - /var/lib/glance
+  ignore_errors: yes
+
+- name: Display Glance cleanup completion message
+  debug:
+    msg: "Glance cleanup completed"

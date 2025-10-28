@@ -6,7 +6,8 @@
   loop:
     - openstack-cinder-api
     - openstack-cinder-scheduler
-  failed_when: false  # 服务可能不存在
+  when: cinder_is_controller | default(false)
+  ignore_errors: yes
 
 - name: restart cinder storage
   systemd:
@@ -15,4 +16,5 @@
   loop:
     - openstack-cinder-volume
     - target
-  failed_when: false  # 服务可能不存在
+  when: cinder_is_volume | default(false)
+  ignore_errors: yes

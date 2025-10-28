@@ -30,7 +30,62 @@
   failed_when: false
   changed_when: false
 
-- name: 创建物理卷 (如果使用回环设备)
+- name: 检查 /dev/sdb 是否存在
+  stat:
+    path: /dev/sdb
+  register: sdb_exists
+  when: vg_exists.rc != 0 and cinder_storage_backend == 'lvm'
+
+- name: 检查 /dev/sdb 是否已被使用
+  shell: |
+    pvdisplay /dev/sdb 2>/dev/null || echo "not_used"
+  register: sdb_in_use
+  changed_when: false
+  failed_when: false
+  when: 
+    - vg_exists.rc != 0
+    - cinder_storage_backend == 'lvm'
+    - sdb_exists.stat.exists | default(false)
+
+- name: 设置存储设备类型
+  set_fact:
+    use_real_device: "{{ sdb_exists.stat.exists | default(false) and 'not_used' in sdb_in_use.stdout | default('') }}"
+    storage_device: "{{ '/dev/sdb' if (sdb_exists.stat.exists | default(false) and 'not_used' in sdb_in_use.stdout | default('')) else '' }}"
+  when: vg_exists.rc != 0 and cinder_storage_backend == 'lvm'
+
+- name: 显示存储设备选择结果
+  debug:
+    msg:
+      - "=========================================="
+      - "Cinder 存储设备检测结果:"
+      - "=========================================="
+      - "/dev/sdb 存在: {{ sdb_exists.stat.exists | default(false) }}"
+      - "/dev/sdb 可用: {{ use_real_device | default(false) }}"
+      - "选择的存储方案: {{ '使用真实块设备 /dev/sdb' if use_real_device | default(false) else '使用回环设备文件' }}"
+      - "=========================================="
+  when: vg_exists.rc != 0 and cinder_storage_backend == 'lvm'
+
+# 方案一: 使用真实块设备 /dev/sdb
+- name: 使用 /dev/sdb 创建 Cinder 存储
+  block:
+    - name: 创建物理卷 (使用 /dev/sdb)
+      command: pvcreate /dev/sdb
+      args:
+        creates: /dev/sdb
+
+    - name: 创建卷组 (使用 /dev/sdb)
+      command: vgcreate cinder-volumes /dev/sdb
+
+    - name: 显示成功信息
+      debug:
+        msg: "✅ 成功使用 /dev/sdb 创建 cinder-volumes 卷组"
+  when:
+    - vg_exists.rc != 0
+    - cinder_storage_backend == 'lvm'
+    - use_real_device | default(false)
+
+# 方案二: 使用回环设备（fallback）
+- name: 使用回环设备创建 Cinder 存储
   block:
     - name: 创建回环设备文件
       command: dd if=/dev/zero of=/var/lib/cinder/cinder-volumes.img bs=1G count=20
@@ -39,21 +94,82 @@
 
     - name: 设置回环设备
       command: losetup -f /var/lib/cinder/cinder-volumes.img
-      when: vg_exists.rc != 0
 
     - name: 获取回环设备名称
       shell: "losetup -j /var/lib/cinder/cinder-volumes.img | awk -F: '{print $1}'"
       register: loop_device
-      when: vg_exists.rc != 0
 
-    - name: 创建物理卷
+    - name: 创建物理卷 (使用回环设备)
       command: pvcreate {{ loop_device.stdout }}
-      when: vg_exists.rc != 0 and loop_device.stdout is defined
+      when: loop_device.stdout is defined
 
-    - name: 创建卷组
+    - name: 创建卷组 (使用回环设备)
       command: vgcreate cinder-volumes {{ loop_device.stdout }}
-      when: vg_exists.rc != 0 and loop_device.stdout is defined
-  when: vg_exists.rc != 0 and cinder_storage_backend == 'lvm'
+      when: loop_device.stdout is defined
+
+    - name: 创建 systemd 服务文件用于回环设备自动挂载
+      copy:
+        dest: /etc/systemd/system/cinder-loopback.service
+        content: |
+          [Unit]
+          Description=Setup loopback device for Cinder volumes
+          DefaultDependencies=no
+          After=local-fs.target
+          Before=lvm2-activation.service openstack-cinder-volume.service
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStartPre=/usr/bin/test -f /var/lib/cinder/cinder-volumes.img
+          ExecStart=/usr/sbin/losetup -f /var/lib/cinder/cinder-volumes.img
+          ExecStop=/usr/sbin/losetup -d $(losetup -j /var/lib/cinder/cinder-volumes.img | awk -F: '{print $1}')
+
+          [Install]
+          WantedBy=multi-user.target
+        mode: '0644'
+
+    - name: 重新加载 systemd 配置
+      systemd:
+        daemon_reload: yes
+
+    - name: 启用 cinder-loopback 服务
+      systemd:
+        name: cinder-loopback
+        enabled: yes
+        state: started
+
+    - name: 验证回环设备已挂载
+      shell: losetup -j /var/lib/cinder/cinder-volumes.img
+      register: loopback_check
+      changed_when: false
+
+    - name: 显示回环设备信息
+      debug:
+        msg: "✅ 回环设备已挂载: {{ loopback_check.stdout }}"
+      when: loopback_check.stdout != ""
+
+    - name: 显示警告信息
+      debug:
+        msg:
+          - "=========================================="
+          - "⚠️  使用回环设备创建 cinder-volumes 卷组"
+          - "=========================================="
+          - "回环设备文件: /var/lib/cinder/cinder-volumes.img"
+          - "Systemd 服务: cinder-loopback.service"
+          - "开机自启: 已启用"
+          - ""
+          - "⚠️  性能较低，仅适用于测试环境"
+          - "⚠️  生产环境请使用真实块设备 /dev/sdb"
+          - ""
+          - "验证命令:"
+          - "  systemctl status cinder-loopback"
+          - "  losetup -a"
+          - "  vgdisplay cinder-volumes"
+          - "=========================================="
+  when:
+    - vg_exists.rc != 0
+    - cinder_storage_backend == 'lvm'
+    - not (use_real_device | default(false))
 
 - name: 配置 LVM 过滤器
   lineinfile:
