@@ -1,0 +1,5 @@
+---
+# Swift Stein 版本配置
+
+swift_version: "stein"
+swift_api_version: "v1"

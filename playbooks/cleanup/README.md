@@ -1,73 +1,26 @@
-# OpenStack 清理剧本使用指南
-
-本目录包含完整的 OpenStack 清理工具集，提供安全、灵活的环境清理方案。
+# OpenStack 清理剧本
 
 ## ⚠️ 重要警告
 
 **清理剧本将会删除：**
 - ❌ 所有 OpenStack 服务和软件包
-- ❌ 所有配置文件和日志
+- ❌ 所有配置文件和日志  
 - ❌ 所有数据库和数据
 - ❌ 所有虚拟机、卷、网络资源
-- ❌ 所有网络配置（网桥、命名空间）
+- ❌ 高可用组件（HAProxy、Keepalived、VIP）
 
-**⚠️  数据删除后无法恢复！请务必先备份！**
-
----
-
-## 📋 清理工具集
-
-```
-playbooks/cleanup/
-├── README.md                      # 本文件 - 概述
-├── CLEANUP_GUIDE.md               # 📖 完整使用指南（推荐阅读）
-├── QUICK_REFERENCE.md             # ⚡ 快速参考卡片
-├── 使用示例.md                     # 中文使用示例
-├── 快速参考.md                     # 中文快速参考
-│
-├── pre-cleanup-check.yml          # 🔍 清理前安全检查
-├── backup-before-cleanup.yml      # 💾 数据备份
-├── cleanup-data-only.yml          # 🗑️  仅清理数据（保留服务）
-├── cleanup-simple.yml             # 🧹 简单模式完整清理
-├── cleanup-ha.yml                 # 🧹 高可用模式完整清理
-└── verify-cleanup.yml             # ✅ 验证清理结果
-```
+**数据删除后无法恢复！请务必先备份重要数据！**
 
 ---
 
-## 🚀 快速开始
+## 📋 清理剧本列表
 
-### 推荐清理流程（4 步）
+本目录包含两个清理剧本，分别对应不同的部署模式：
 
-```bash
-# 步骤 1: 安全检查
-ansible-playbook -i inventory/hosts playbooks/cleanup/pre-cleanup-check.yml
-
-# 步骤 2: 备份数据
-ansible-playbook -i inventory/hosts playbooks/cleanup/backup-before-cleanup.yml
-
-# 步骤 3: 执行清理
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml
-
-# 步骤 4: 验证结果
-ansible-playbook -i inventory/hosts playbooks/cleanup/verify-cleanup.yml
-```
-
-### 仅清理数据（保留服务）
-
-```bash
-# 适用于快速重置环境
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-data-only.yml
-```
-
----
-
-## 📚 详细文档
-
-- **[完整使用指南](CLEANUP_GUIDE.md)** - 详细的清理指南和故障排查 📖
-- **[快速参考卡片](QUICK_REFERENCE.md)** - 常用命令速查 ⚡
-- **[使用示例](使用示例.md)** - 中文使用示例
-- **[快速参考](快速参考.md)** - 中文快速参考
+| 文件 | 说明 | 适用场景 |
+|------|------|---------|
+| `cleanup-simple.yml` | 简单模式清理 | All-in-One 单节点部署 |
+| `cleanup-ha.yml` | 高可用模式清理 | HA 集群多节点部署 |
 
 ---
 
@@ -75,476 +28,161 @@ ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-data-only.yml
 
 ### 1. 简单模式清理
 
-适用于使用 `site.yml` 部署的简单模式环境。
-
-#### 安全完整清理（推荐）
+清理使用 `inventory/hosts.simple` 部署的 All-in-One 环境：
 
 ```bash
-# 1. 检查环境安全性
-ansible-playbook -i inventory/hosts playbooks/cleanup/pre-cleanup-check.yml
+# 完整清理
+ansible-playbook -i inventory/hosts.simple playbooks/cleanup/cleanup-simple.yml
 
-# 2. 备份重要数据
-ansible-playbook -i inventory/hosts playbooks/cleanup/backup-before-cleanup.yml
-
-# 3. 执行清理
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml
-
-# 4. 验证清理结果
-ansible-playbook -i inventory/hosts playbooks/cleanup/verify-cleanup.yml
+# 说明：
+# - 20 秒确认时间，按 Ctrl+C 然后 'A' 可中止
+# - 自动清理所有服务和基础设施
 ```
 
-#### 快速清理（跳过备份）
-
-```bash
-# 清理所有 OpenStack 服务和基础设施
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml
-```
-
-#### 部分清理（使用 tags）
-
-```bash
-# 只清理 OpenStack 应用服务（保留基础设施）
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml \
-  --tags "horizon,heat,cinder,neutron,nova,glance,keystone"
-
-# 只清理某个特定服务
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml \
-  --tags "nova"
-
-# 只清理基础设施服务
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml \
-  --tags "memcached,rabbitmq,mariadb"
-```
+**清理顺序：**
+1. OpenStack 服务：Horizon → Heat → Cinder → Neutron → Nova → Glance → Keystone
+2. 基础设施：Memcached → RabbitMQ → MariaDB
 
 ---
 
 ### 2. 高可用模式清理
 
-适用于使用 `site-ha.yml` 部署的高可用模式环境。
-
-#### 完整清理
+清理使用 `inventory/hosts.ha` 部署的高可用集群环境：
 
 ```bash
-# 清理所有 OpenStack HA 服务、基础设施和负载均衡
+# 完整清理
 ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml
+
+# 说明：
+# - 20 秒确认时间，按 Ctrl+C 然后 'A' 可中止
+# - 自动清理所有服务、基础设施和高可用组件
 ```
 
-#### 部分清理（使用 tags）
+**清理顺序：**
+1. OpenStack 服务：Horizon → Heat → Cinder → Neutron → Nova → Glance → Keystone
+2. 基础设施：Memcached → RabbitMQ Cluster → MariaDB Galera Cluster
+3. 高可用组件：Keepalived → HAProxy
+
+---
+
+## 🎯 使用 Tags 部分清理
+
+如果只想清理特定服务，可以使用 tags：
+
+### 只清理 OpenStack 服务（保留基础设施）
 
 ```bash
-# 只清理 OpenStack 应用服务（保留基础设施和负载均衡）
-ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml \
+# 简单模式
+ansible-playbook -i inventory/hosts.simple playbooks/cleanup/cleanup-simple.yml \
   --tags "horizon,heat,cinder,neutron,nova,glance,keystone"
 
-# 只清理负载均衡和高可用服务
+# 高可用模式
+ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml \
+  --tags "horizon,heat,cinder,neutron,nova,glance,keystone"
+```
+
+### 只清理单个服务
+
+```bash
+# 只清理 Nova
+ansible-playbook -i inventory/hosts.simple playbooks/cleanup/cleanup-simple.yml --tags "nova"
+
+# 只清理 Neutron
+ansible-playbook -i inventory/hosts.simple playbooks/cleanup/cleanup-simple.yml --tags "neutron"
+```
+
+### 只清理基础设施
+
+```bash
+ansible-playbook -i inventory/hosts.simple playbooks/cleanup/cleanup-simple.yml \
+  --tags "memcached,rabbitmq,mariadb"
+```
+
+### 只清理高可用组件（仅HA模式）
+
+```bash
 ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml \
   --tags "haproxy,keepalived"
-
-# 只清理集群服务
-ansible-playbook -i inventory/hosts.ha playbooks/cleanup/cleanup-ha.yml \
-  --tags "rabbitmq,mariadb"
 ```
 
 ---
 
-## 📊 清理顺序
+## 📊 可用的 Tags
 
-### 简单模式清理顺序
+### OpenStack 服务
+- `horizon`, `dashboard` - Horizon 仪表板
+- `heat`, `orchestration` - Heat 编排服务
+- `cinder`, `storage` - Cinder 块存储
+- `neutron`, `network` - Neutron 网络服务
+- `nova`, `compute` - Nova 计算服务
+- `glance`, `image` - Glance 镜像服务
+- `keystone`, `identity` - Keystone 认证服务
 
-1. **OpenStack 应用层**（按依赖关系逆序）
-   - Horizon Dashboard
-   - Heat 编排服务
-   - Cinder 块存储
-   - Neutron 网络服务
-   - Nova 计算服务
-   - Glance 镜像服务
-   - Keystone 认证服务
+### 基础设施服务
+- `memcached`, `cache` - Memcached 缓存
+- `rabbitmq`, `messaging` - RabbitMQ 消息队列
+- `mariadb`, `database` - MariaDB 数据库
 
-2. **基础设施层**
-   - Memcached 缓存
-   - RabbitMQ 消息队列
-   - MariaDB 数据库
-
-### 高可用模式清理顺序
-
-1. **OpenStack 应用层**（按依赖关系逆序）
-   - Horizon Dashboard
-   - Heat 编排服务
-   - Cinder 块存储（先 Volume 节点，后 Controller）
-   - Neutron 网络服务（先 Compute，再 Network，最后 Controller）
-   - Nova 计算服务（先 Compute 节点，后 Controller）
-   - Glance 镜像服务
-   - Keystone 认证服务
-
-2. **基础设施层**
-   - Memcached 缓存
-   - RabbitMQ 集群
-   - MariaDB Galera 集群
-
-3. **负载均衡和高可用层**
-   - Keepalived 高可用
-   - HAProxy 负载均衡
+### 高可用组件（仅HA模式）
+- `haproxy`, `loadbalancer` - HAProxy 负载均衡
+- `keepalived`, `ha` - Keepalived 高可用
 
 ---
 
-## 🎯 可用的 Tags
+## ✅ 验证清理结果
 
-### OpenStack 服务 Tags
-
-| Tag | 服务 | 说明 |
-|-----|------|------|
-| `horizon` | Horizon | Dashboard Web 界面 |
-| `dashboard` | Horizon | 同上 |
-| `heat` | Heat | 编排服务 |
-| `orchestration` | Heat | 同上 |
-| `cinder` | Cinder | 块存储服务 |
-| `storage` | Cinder | 同上 |
-| `neutron` | Neutron | 网络服务 |
-| `network` | Neutron | 同上 |
-| `nova` | Nova | 计算服务 |
-| `compute` | Nova | 同上 |
-| `glance` | Glance | 镜像服务 |
-| `image` | Glance | 同上 |
-| `keystone` | Keystone | 认证服务 |
-| `identity` | Keystone | 同上 |
-
-### 基础设施 Tags
-
-| Tag | 服务 | 说明 |
-|-----|------|------|
-| `memcached` | Memcached | 缓存服务 |
-| `cache` | Memcached | 同上 |
-| `rabbitmq` | RabbitMQ | 消息队列 |
-| `messaging` | RabbitMQ | 同上 |
-| `mariadb` | MariaDB | 数据库 |
-| `database` | MariaDB | 同上 |
-
-### 高可用 Tags
-
-| Tag | 服务 | 说明 |
-|-----|------|------|
-| `haproxy` | HAProxy | 负载均衡 |
-| `loadbalancer` | HAProxy | 同上 |
-| `keepalived` | Keepalived | 高可用 |
-| `ha` | Keepalived | 同上 |
-
----
-
-## 📝 清理步骤详解
-
-### 各服务清理内容
-
-#### 1. Horizon 清理
-- 停止 httpd 服务
-- 卸载 openstack-dashboard 软件包
-- 删除 `/etc/openstack-dashboard` 配置目录
-- 删除 `/var/log/horizon` 日志目录
-
-#### 2. Heat 清理
-- 停止 Heat API、CFN、Engine 服务
-- 卸载 openstack-heat-* 软件包
-- 删除 Heat 数据库和用户
-- 删除 `/etc/heat` 配置目录
-
-#### 3. Cinder 清理
-- 停止 Cinder API、Scheduler、Volume、Backup 服务
-- 卸载 openstack-cinder 软件包
-- 删除 LVM 卷组 `cinder-volumes`
-- 删除 Cinder 数据库和用户
-- 删除 `/etc/cinder` 配置目录
-
-#### 4. Neutron 清理
-- 停止所有 Neutron 服务
-- 清理 Linux Bridge 网桥
-- 清理网络命名空间
-- 删除 Neutron 数据库和用户
-- 删除 `/etc/neutron` 配置目录
-
-#### 5. Nova 清理
-- 停止 Nova API、Scheduler、Conductor、Compute 等服务
-- 卸载 openstack-nova-* 软件包
-- 删除 Nova 相关数据库（nova_api、nova、nova_cell0）
-- 删除 `/etc/nova` 配置目录
-
-#### 6. Glance 清理
-- 停止 Glance API、Registry 服务
-- 卸载 openstack-glance 软件包
-- 删除 Glance 数据库和用户
-- 删除 `/etc/glance` 和 `/var/lib/glance` 目录
-
-#### 7. Keystone 清理
-- 停止 httpd 服务
-- 卸载 openstack-keystone 软件包
-- 删除 Keystone 数据库和用户
-- 删除 `/etc/keystone` 配置目录
-- 删除环境变量文件 `/root/admin-openrc`
-
-#### 8. 基础设施服务清理
-- **Memcached**: 停止服务并卸载软件包
-- **RabbitMQ**: 停止服务、重置节点、删除数据
-- **MariaDB**: 停止服务、删除数据库文件
-
-#### 9. 高可用服务清理（仅 HA 模式）
-- **Keepalived**: 停止服务、释放 VIP
-- **HAProxy**: 停止服务、删除配置
-
----
-
-## ⚙️ 高级选项
-
-### 跳过确认提示
-
-默认情况下，清理剧本会显示警告信息并等待 10 秒。如果需要自动化执行，可以修改 playbook 中的 `pause` 任务。
-
-### 限制清理范围
+清理完成后，可以手动验证：
 
 ```bash
-# 只清理控制节点
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml \
-  --limit controller
+# 检查 OpenStack 进程
+ps aux | grep -E "openstack|nova|neutron|cinder|glance|keystone|heat|horizon"
 
-# 只清理计算节点
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml \
-  --limit compute
-```
+# 检查服务状态
+systemctl list-units --state=running | grep -E "openstack|nova|neutron|cinder|glance|keystone|heat"
 
-### 查看将要执行的操作（检查模式）
-
-```bash
-# 不实际执行，只显示将要执行的操作
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml \
-  --check
-```
-
----
-
-## 🔍 验证清理结果
-
-清理完成后，可以执行以下命令验证：
-
-### 检查服务状态
-
-```bash
-# 检查 OpenStack 服务
-systemctl status openstack-*
-
-# 检查基础设施服务
-systemctl status mariadb rabbitmq-server memcached
-
-# 检查 HA 服务
-systemctl status haproxy keepalived
-```
-
-### 检查进程
-
-```bash
-# 查找残留进程
-ps aux | grep -E "nova|neutron|cinder|glance|keystone|heat|horizon"
-```
-
-### 检查配置文件
-
-```bash
-# 查找残留配置文件
+# 检查配置文件
 ls -la /etc/ | grep -E "nova|neutron|cinder|glance|keystone|heat|horizon"
-```
 
-### 检查网络配置
+# 检查数据库
+mysql -u root -p -e "SHOW DATABASES;"
 
-```bash
-# 检查网桥
-ip link show type bridge
-
-# 检查命名空间
-ip netns list
-```
-
-### 检查 VIP（仅 HA 模式）
-
-```bash
-# 检查 VIP 是否已释放
-ip addr show | grep 192.168.10.100
+# 检查 VIP（仅HA模式）
+ip addr show | grep <your_vip>
 ```
 
 ---
 
-## 🛠️ 故障排查
+## 🔄 重新部署
 
-### 清理失败
-
-如果某些任务失败，可以：
-
-1. **查看详细输出**
-```bash
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml -vvv
-```
-
-2. **手动清理失败的服务**
-```bash
-# 强制停止服务
-systemctl stop <service_name>
-systemctl disable <service_name>
-
-# 强制卸载软件包
-yum remove -y <package_name>
-
-# 手动删除文件
-rm -rf /etc/<service_name>
-```
-
-3. **重新运行清理剧本**
-```bash
-# 所有清理任务都使用 ignore_errors: yes
-# 可以安全地重复执行
-ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml
-```
-
-### 数据库清理失败
-
-如果数据库删除失败：
+清理完成后，如需重新部署：
 
 ```bash
-# 手动连接 MariaDB
-mysql -u root -p
+# 简单模式重新部署
+ansible-playbook -i inventory/hosts.simple playbooks/deployment/site.yml
 
-# 查看数据库
-SHOW DATABASES;
-
-# 手动删除数据库
-DROP DATABASE keystone;
-DROP DATABASE glance;
-DROP DATABASE nova_api;
-DROP DATABASE nova;
-DROP DATABASE nova_cell0;
-DROP DATABASE neutron;
-DROP DATABASE cinder;
-DROP DATABASE heat;
-
-# 删除用户
-DROP USER 'keystone'@'%';
-DROP USER 'glance'@'%';
-DROP USER 'nova'@'%';
-DROP USER 'neutron'@'%';
-DROP USER 'cinder'@'%';
-DROP USER 'heat'@'%';
+# 高可用模式重新部署
+ansible-playbook -i inventory/hosts.ha playbooks/deployment/site-ha.yml
 ```
 
-### 网络清理失败
+---
 
-如果网络清理失败：
+## 💡 注意事项
 
-```bash
-# 手动删除所有网桥
-for bridge in $(ip link show type bridge | grep -oP '^\d+: \K[^:]+'); do
-    ip link set $bridge down
-    ip link delete $bridge
-done
-
-# 手动删除所有命名空间
-for ns in $(ip netns list | awk '{print $1}'); do
-    ip netns delete $ns
-done
-```
+1. **备份重要数据** - 清理前务必备份重要数据和配置
+2. **确认环境** - 确保使用正确的 inventory 文件
+3. **停机时间** - 清理过程中服务会完全停止
+4. **不可逆操作** - 清理后数据无法恢复
+5. **网络配置** - Neutron 清理会删除所有网桥和命名空间
+6. **存储数据** - Cinder 清理会删除所有卷组和存储数据
 
 ---
 
 ## 📚 相关文档
 
-- [项目结构说明](../../项目结构说明.md)
-- [简单模式部署快速参考](../../简单模式部署快速参考.md)
-- [高可用模式快速开始](../../高可用模式快速开始.md)
-- [OpenStack命令速查表](../../docs/references/OpenStack命令速查表.md)
+- [部署文档](../deployment/README.md)
+- [项目主 README](../../README.md)
+- [故障排查指南](../../docs/)
 
 ---
 
-## ⚠️ 最佳实践
-
-1. **备份重要数据**
-   - 清理前备份数据库
-   - 保存重要的配置文件
-   - 导出虚拟机镜像
-
-2. **按顺序清理**
-   - 先清理应用层
-   - 再清理基础设施层
-   - 最后清理负载均衡和 HA 层
-
-3. **使用 tags 进行部分清理**
-   - 避免一次性清理所有服务
-   - 逐个验证清理结果
-
-4. **清理验证**
-   - 清理后检查服务状态
-   - 验证配置文件已删除
-   - 确认数据库已清空
-
-5. **环境重置**
-   - 清理后可以重新部署
-   - 确保所有残留已清除
-   - 重新配置主机清单
-
----
-
-## 📞 技术支持
-
-如有问题，请：
-1. 查看 Ansible 执行日志
-2. 检查各服务的日志文件
-3. 提交 Issue 到项目仓库
-
----
-
-## 🆕 新功能特性（v2.0）
-
-### ✅ 新增清理剧本
-
-1. **pre-cleanup-check.yml** - 清理前安全检查
-   - 检测运行中的服务和资源
-   - 识别生产环境标记
-   - 验证备份状态
-   - 评估清理影响
-
-2. **backup-before-cleanup.yml** - 自动备份
-   - 备份所有数据库
-   - 备份所有配置文件
-   - 导出资源清单
-   - 生成恢复文档
-
-3. **cleanup-data-only.yml** - 数据清理
-   - 仅删除资源和数据
-   - 保留服务和配置
-   - 支持快速重新初始化
-
-4. **verify-cleanup.yml** - 清理验证
-   - 自动验证清理结果
-   - 检测残留文件和进程
-   - 生成验证报告
-
-### ✅ 功能增强
-
-- ✅ 智能服务检测
-- ✅ 进度显示和阶段划分
-- ✅ 增强的错误处理
-- ✅ 详细的日志输出
-- ✅ 完善的文档系统
-
----
-
-## 📊 清理剧本对比
-
-| 特性 | cleanup-simple | cleanup-ha | cleanup-data-only |
-|------|---------------|------------|-------------------|
-| **删除服务** | ✅ | ✅ | ❌ |
-| **删除配置** | ✅ | ✅ | ❌ |
-| **删除数据** | ✅ | ✅ | ✅ |
-| **删除资源** | ✅ | ✅ | ✅ |
-| **清理基础设施** | ✅ | ✅ | ❌ |
-| **清理 HA 组件** | ❌ | ✅ | ❌ |
-| **重新部署** | 需要完整部署 | 需要完整部署 | 直接运行 site.yml |
-
----
-
-**版本**: 2.0  
-**更新日期**: 2025-10-28  
-**维护者**: OpenStack Ansible Team  
-**状态**: ✅ Production Ready
+**最后更新**: 2024-10-28

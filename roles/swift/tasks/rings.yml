@@ -1,0 +1,87 @@
+---
+# Swift Ring 构建
+# Ring 是 Swift 的核心，用于数据分布和定位
+
+- name: 创建 account.builder
+  shell: |
+    cd /etc/swift
+    swift-ring-builder account.builder create {{ swift_part_power }} {{ swift_replicas }} 1
+  args:
+    creates: /etc/swift/account.builder
+  when: inventory_hostname == groups['swift_proxy'][0]
+
+- name: 创建 container.builder
+  shell: |
+    cd /etc/swift
+    swift-ring-builder container.builder create {{ swift_part_power }} {{ swift_replicas }} 1
+  args:
+    creates: /etc/swift/container.builder
+  when: inventory_hostname == groups['swift_proxy'][0]
+
+- name: 创建 object.builder
+  shell: |
+    cd /etc/swift
+    swift-ring-builder object.builder create {{ swift_part_power }} {{ swift_replicas }} 1
+  args:
+    creates: /etc/swift/object.builder
+  when: inventory_hostname == groups['swift_proxy'][0]
+
+- name: 添加存储设备到 account ring
+  shell: |
+    cd /etc/swift
+    {% for host in groups['swift_storage'] %}
+    {% for device in swift_storage_devices %}
+    swift-ring-builder account.builder add \
+      --region 1 --zone {{ loop.index0 + 1 }} \
+      --ip {{ hostvars[host]['ansible_host'] }} --port 6202 \
+      --device {{ device | basename }} --weight 100 || true
+    {% endfor %}
+    {% endfor %}
+  when: inventory_hostname == groups['swift_proxy'][0]
+
+- name: 添加存储设备到 container ring
+  shell: |
+    cd /etc/swift
+    {% for host in groups['swift_storage'] %}
+    {% for device in swift_storage_devices %}
+    swift-ring-builder container.builder add \
+      --region 1 --zone {{ loop.index0 + 1 }} \
+      --ip {{ hostvars[host]['ansible_host'] }} --port 6201 \
+      --device {{ device | basename }} --weight 100 || true
+    {% endfor %}
+    {% endfor %}
+  when: inventory_hostname == groups['swift_proxy'][0]
+
+- name: 添加存储设备到 object ring
+  shell: |
+    cd /etc/swift
+    {% for host in groups['swift_storage'] %}
+    {% for device in swift_storage_devices %}
+    swift-ring-builder object.builder add \
+      --region 1 --zone {{ loop.index0 + 1 }} \
+      --ip {{ hostvars[host]['ansible_host'] }} --port 6200 \
+      --device {{ device | basename }} --weight 100 || true
+    {% endfor %}
+    {% endfor %}
+  when: inventory_hostname == groups['swift_proxy'][0]
+
+- name: 重平衡 rings
+  shell: |
+    cd /etc/swift
+    swift-ring-builder account.builder rebalance
+    swift-ring-builder container.builder rebalance
+    swift-ring-builder object.builder rebalance
+  when: inventory_hostname == groups['swift_proxy'][0]
+  register: rebalance_result
+  changed_when: "'Reassigned' in rebalance_result.stdout"
+
+- name: 分发 ring 文件到所有节点
+  synchronize:
+    src: /etc/swift/{{ item }}
+    dest: /etc/swift/{{ item }}
+  delegate_to: "{{ groups['swift_proxy'][0] }}"
+  loop:
+    - account.ring.gz
+    - container.ring.gz
+    - object.ring.gz
+  when: inventory_hostname != groups['swift_proxy'][0]

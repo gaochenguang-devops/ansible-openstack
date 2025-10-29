@@ -1,12 +1,12 @@
 ---
 - name: Determine MariaDB host group
   set_fact:
-    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'keystone' }}"
   run_once: true
 
 - name: Create Keystone database and user
   include_tasks: database.yml
-  when: inventory_hostname == groups['controller'][0]
+  when: inventory_hostname == groups['keystone'][0]
 
 - name: 加载版本特定配置
   include_vars: "versions/{{ openstack_release }}.yml"
@@ -40,15 +40,87 @@
   become: yes
   run_once: true
 
-- name: 初始化 Fernet 密钥仓库
+# ==================== Fernet 密钥管理 ====================
+- name: 创建 Fernet 密钥目录（所有节点）
+  file:
+    path: /etc/keystone/fernet-keys
+    state: directory
+    owner: keystone
+    group: keystone
+    mode: '0700'
+
+- name: 初始化 Fernet 密钥仓库（仅主节点）
   command: keystone-manage fernet_setup --keystone-user keystone --keystone-group keystone
   args:
     creates: /etc/keystone/fernet-keys/0
+  when: inventory_hostname == groups['keystone'][0]
 
-- name: 初始化 Credential 密钥仓库
+- name: 获取 Fernet 密钥文件列表（主节点）
+  find:
+    paths: /etc/keystone/fernet-keys
+    file_type: file
+  register: fernet_keys
+  when: inventory_hostname == groups['keystone'][0]
+
+- name: 读取 Fernet 密钥内容（主节点）
+  slurp:
+    src: "{{ item.path }}"
+  loop: "{{ fernet_keys.files }}"
+  register: fernet_keys_content
+  when: inventory_hostname == groups['keystone'][0]
+
+- name: 同步 Fernet 密钥到其他节点
+  copy:
+    content: "{{ item.content | b64decode }}"
+    dest: "/etc/keystone/fernet-keys/{{ item.source | basename }}"
+    owner: keystone
+    group: keystone
+    mode: '0600'
+  loop: "{{ hostvars[groups['keystone'][0]].fernet_keys_content.results | default([]) }}"
+  when: 
+    - inventory_hostname != groups['keystone'][0]
+    - hostvars[groups['keystone'][0]].fernet_keys_content is defined
+
+# ==================== Credential 密钥管理 ====================
+- name: 创建 Credential 密钥目录（所有节点）
+  file:
+    path: /etc/keystone/credential-keys
+    state: directory
+    owner: keystone
+    group: keystone
+    mode: '0700'
+
+- name: 初始化 Credential 密钥仓库（仅主节点）
   command: keystone-manage credential_setup --keystone-user keystone --keystone-group keystone
   args:
     creates: /etc/keystone/credential-keys/0
+  when: inventory_hostname == groups['keystone'][0]
+
+- name: 获取 Credential 密钥文件列表（主节点）
+  find:
+    paths: /etc/keystone/credential-keys
+    file_type: file
+  register: credential_keys
+  when: inventory_hostname == groups['keystone'][0]
+
+- name: 读取 Credential 密钥内容（主节点）
+  slurp:
+    src: "{{ item.path }}"
+  loop: "{{ credential_keys.files }}"
+  register: credential_keys_content
+  when: inventory_hostname == groups['keystone'][0]
+
+- name: 同步 Credential 密钥到其他节点
+  copy:
+    content: "{{ item.content | b64decode }}"
+    dest: "/etc/keystone/credential-keys/{{ item.source | basename }}"
+    owner: keystone
+    group: keystone
+    mode: '0600'
+  loop: "{{ hostvars[groups['keystone'][0]].credential_keys_content.results | default([]) }}"
+  when: 
+    - inventory_hostname != groups['keystone'][0]
+    - hostvars[groups['keystone'][0]].credential_keys_content is defined
 
 - name: Bootstrap Keystone 服务
   command: >

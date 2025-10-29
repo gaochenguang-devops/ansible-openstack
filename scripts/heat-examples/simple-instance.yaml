@@ -60,6 +60,6 @@ outputs:
       str_replace:
         template: http://CONTROLLER_IP:6080/vnc_auto.html?token=TOKEN
         params:
-          CONTROLLER_IP: 192.168.10.100  # 替换为你的控制节点 IP
+          CONTROLLER_IP: 192.168.10.10  # 替换为你的控制节点 IP
           TOKEN: { get_attr: [instance, console_urls, novnc] }
 

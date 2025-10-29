@@ -1,0 +1,145 @@
+---
+# Swift Storage 节点部署
+
+- name: 安装 Swift Storage 软件包
+  yum:
+    name: "{{ swift_storage_packages }}"
+    state: present
+
+- name: 安装 XFS 工具
+  yum:
+    name:
+      - xfsprogs
+      - rsync
+    state: present
+
+- name: 检测存储设备
+  set_fact:
+    swift_storage_devices: "{{ swift_storage_devices | default(['/dev/sdb', '/dev/sdc']) }}"
+
+- name: 创建文件系统
+  filesystem:
+    fstype: xfs
+    dev: "{{ item }}"
+    opts: -i size=512
+  loop: "{{ swift_storage_devices }}"
+  ignore_errors: yes
+
+- name: 创建挂载目录
+  file:
+    path: "/srv/node/{{ item | basename }}"
+    state: directory
+    owner: swift
+    group: swift
+    mode: '0755'
+  loop: "{{ swift_storage_devices }}"
+
+- name: 挂载存储设备
+  mount:
+    path: "/srv/node/{{ item | basename }}"
+    src: "{{ item }}"
+    fstype: xfs
+    opts: noatime,nodiratime,nobarrier
+    state: mounted
+  loop: "{{ swift_storage_devices }}"
+  ignore_errors: yes
+
+- name: 确保挂载点权限正确
+  file:
+    path: "/srv/node/{{ item | basename }}"
+    owner: swift
+    group: swift
+    mode: '0755'
+    recurse: yes
+  loop: "{{ swift_storage_devices }}"
+
+- name: 创建 Swift 配置目录
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: swift
+    group: swift
+    mode: '0755'
+  loop:
+    - /etc/swift
+    - /var/cache/swift
+    - /var/cache/swift/account
+    - /var/cache/swift/container
+    - /var/cache/swift/object
+
+- name: 配置 Account Server
+  template:
+    src: account-server.conf.j2
+    dest: /etc/swift/account-server.conf
+    owner: swift
+    group: swift
+    mode: '0640'
+  notify: restart swift-storage
+
+- name: 配置 Container Server
+  template:
+    src: container-server.conf.j2
+    dest: /etc/swift/container-server.conf
+    owner: swift
+    group: swift
+    mode: '0640'
+  notify: restart swift-storage
+
+- name: 配置 Object Server
+  template:
+    src: object-server.conf.j2
+    dest: /etc/swift/object-server.conf
+    owner: swift
+    group: swift
+    mode: '0640'
+  notify: restart swift-storage
+
+- name: 配置 swift.conf
+  template:
+    src: swift.conf.j2
+    dest: /etc/swift/swift.conf
+    owner: swift
+    group: swift
+    mode: '0640'
+
+- name: 配置 rsync
+  template:
+    src: rsyncd.conf.j2
+    dest: /etc/rsyncd.conf
+    mode: '0644'
+
+- name: 启用并启动 rsync
+  systemd:
+    name: rsyncd
+    state: started
+    enabled: yes
+
+- name: 启动并启用 Swift Storage 服务
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - openstack-swift-account
+    - openstack-swift-account-auditor
+    - openstack-swift-account-reaper
+    - openstack-swift-account-replicator
+    - openstack-swift-container
+    - openstack-swift-container-auditor
+    - openstack-swift-container-replicator
+    - openstack-swift-container-updater
+    - openstack-swift-object
+    - openstack-swift-object-auditor
+    - openstack-swift-object-replicator
+    - openstack-swift-object-updater
+
+- name: 等待 Swift Storage 服务启动
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: "{{ item }}"
+    delay: 3
+    timeout: 30
+  loop:
+    - 6200  # object
+    - 6201  # container
+    - 6202  # account

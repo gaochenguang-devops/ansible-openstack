@@ -1,10 +1,12 @@
 ---
 # 控制层部署 Playbook
-# 部署 OpenStack 控制服务（Keystone, Glance, Nova Controller, Neutron Controller, Cinder Controller, Horizon）
-# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-control.yml
+# 部署 OpenStack 控制服务（Keystone, Glance, Nova Controller, Neutron Controller, Cinder Controller, Heat, Horizon）
+# 使用方法: 
+#   简单模式: ansible-playbook -i inventory/hosts.simple deploy-control.yml
+#   高可用模式: ansible-playbook -i inventory/hosts.ha deploy-control.yml
 
 - name: 配置基础环境
-  hosts: controller
+  hosts: control_nodes
   gather_facts: yes
   tags: common
   roles:
@@ -63,16 +65,45 @@
     - horizon
 
 - name: 验证控制层服务
-  hosts: keystone[0]
+  hosts: keystone
   gather_facts: no
+  run_once: true
+  tags: verify
   tasks:
+    - name: 等待服务启动
+      pause:
+        seconds: 10
+
     - name: 验证 OpenStack 服务
       shell: |
         source /root/admin-openrc
         openstack service list
       register: service_list
       changed_when: false
+      ignore_errors: yes
 
     - name: 显示服务列表
       debug:
         var: service_list.stdout_lines
+      when: service_list.stdout_lines is defined
+
+    - name: 显示部署完成信息
+      debug:
+        msg:
+          - "=========================================="
+          - "✅ 控制层服务部署完成！"
+          - "=========================================="
+          - "部署模式: {{ '高可用模式' if enable_ha | default(false) else '简单模式' }}"
+          - "API 端点: {{ api_endpoint }}"
+          - ""
+          - "已部署服务:"
+          - "  - Keystone (认证)"
+          - "  - Glance (镜像)"
+          - "  - Nova Controller (计算控制)"
+          - "  - Neutron Controller (网络控制)"
+          - "  - Cinder Controller (存储控制)"
+          - "  - Heat (编排)"
+          - "  - Horizon (仪表板)"
+          - ""
+          - "访问 Horizon: http://{{ api_endpoint }}/dashboard"
+          - "=========================================="

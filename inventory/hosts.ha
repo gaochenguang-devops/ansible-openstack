@@ -66,9 +66,20 @@ controller03 ansible_host=192.168.10.30 ansible_user=root
 [horizon]
 controller02 ansible_host=192.168.10.20 ansible_user=root
 
+# ==================== OpenStack 对象存储层 ====================
+[swift_proxy]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+controller02 ansible_host=192.168.10.20 ansible_user=root
+controller03 ansible_host=192.168.10.30 ansible_user=root
+
+[swift_storage]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+controller02 ansible_host=192.168.10.20 ansible_user=root
+controller03 ansible_host=192.168.10.30 ansible_user=root
 
 # ==================== OpenStack 计算层 ====================
 [nova_compute]
+controller02 ansible_host=192.168.10.20 ansible_user=root
 controller03 ansible_host=192.168.10.30 ansible_user=root
 
 [neutron_compute]
@@ -102,7 +113,7 @@ neutron_network
 
 [storage:children]
 cinder_volume
-# swift  # 暂未实现
+swift_storage
 
 [infrastructure:children]
 haproxy

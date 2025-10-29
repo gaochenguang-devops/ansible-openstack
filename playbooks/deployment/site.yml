@@ -1,9 +1,9 @@
 ---
-# OpenStack 部署主 Playbook
-# 使用方法: ansible-playbook site.yml
+# OpenStack 简单模式部署主 Playbook
+# 使用方法: ansible-playbook -i inventory/hosts.simple playbooks/deployment/site.yml
 
 - name: 配置所有节点基础环境
-  hosts: openstack
+  hosts: all_nodes
   gather_facts: yes
   tags:
     - common
@@ -11,8 +11,9 @@
   roles:
     - common
 
+# ==================== 基础设施层 ====================
 - name: 部署 MariaDB 数据库服务
-  hosts: controller
+  hosts: mariadb
   gather_facts: yes
   tags:
     - mariadb
@@ -21,7 +22,7 @@
     - mariadb
 
 - name: 部署 RabbitMQ 消息队列服务
-  hosts: controller
+  hosts: rabbitmq
   gather_facts: yes
   tags:
     - rabbitmq
@@ -30,7 +31,7 @@
     - rabbitmq
 
 - name: 部署 Memcached 缓存服务
-  hosts: controller
+  hosts: memcached
   gather_facts: yes
   tags:
     - memcached
@@ -38,8 +39,9 @@
   roles:
     - memcached
 
+# ==================== OpenStack 服务层 ====================
 - name: 部署 Keystone 认证服务
-  hosts: controller
+  hosts: keystone
   gather_facts: yes
   tags:
     - keystone
@@ -48,7 +50,7 @@
     - keystone
 
 - name: 部署 Glance 镜像服务
-  hosts: controller
+  hosts: glance
   gather_facts: yes
   tags:
     - glance
@@ -56,36 +58,87 @@
   roles:
     - glance
 
-- name: 部署 Nova 计算服务
-  hosts: controller,compute
+- name: 部署 Nova 控制节点
+  hosts: nova_controller
   gather_facts: yes
   tags:
     - nova
+    - nova_controller
     - compute
   roles:
-    - nova
+    - role: nova
+      nova_role: controller
 
-- name: 部署 Neutron 网络服务
-  hosts: controller,compute
+- name: 部署 Nova 计算节点
+  hosts: nova_compute
+  gather_facts: yes
+  tags:
+    - nova
+    - nova_compute
+    - compute
+  roles:
+    - role: nova
+      nova_role: compute
+
+- name: 部署 Neutron 控制节点
+  hosts: neutron_controller
   gather_facts: yes
   tags:
     - neutron
+    - neutron_controller
     - network
   roles:
-    - neutron
+    - role: neutron
+      neutron_role: controller
 
-- name: 部署 Cinder 块存储服务
-  hosts: controller,storage
+- name: 部署 Neutron 网络节点
+  hosts: neutron_network
+  gather_facts: yes
+  tags:
+    - neutron
+    - neutron_network
+    - network
+  roles:
+    - role: neutron
+      neutron_role: network
+
+- name: 部署 Neutron 计算节点
+  hosts: neutron_compute
+  gather_facts: yes
+  tags:
+    - neutron
+    - neutron_compute
+    - network
+  roles:
+    - role: neutron
+      neutron_role: compute
+
+- name: 部署 Cinder 控制节点
+  hosts: cinder_controller
   gather_facts: yes
   tags:
     - cinder
+    - cinder_controller
     - volume
     - storage
   roles:
+    - role: cinder
+      cinder_role: controller
+
+- name: 部署 Cinder 存储节点
+  hosts: cinder_volume
+  gather_facts: yes
+  tags:
     - cinder
+    - cinder_volume
+    - volume
+    - storage
+  roles:
+    - role: cinder
+      cinder_role: volume
 
 - name: 部署 Heat 编排服务
-  hosts: controller
+  hosts: heat
   gather_facts: yes
   tags:
     - heat
@@ -94,7 +147,7 @@
     - heat
 
 - name: 部署 Horizon Dashboard
-  hosts: controller
+  hosts: horizon
   gather_facts: yes
   tags:
     - horizon
@@ -102,26 +155,52 @@
   roles:
     - horizon
 
+- name: 部署 Swift 代理节点
+  hosts: swift_proxy
+  gather_facts: yes
+  tags:
+    - swift
+    - swift_proxy
+    - object-storage
+  roles:
+    - role: swift
+      swift_role: proxy
+
+- name: 部署 Swift 存储节点
+  hosts: swift_storage
+  gather_facts: yes
+  tags:
+    - swift
+    - swift_storage
+    - object-storage
+  roles:
+    - role: swift
+      swift_role: storage
+
+# ==================== 部署完成信息 ====================
 - name: 显示部署完成信息
-  hosts: controller
+  hosts: keystone
   gather_facts: no
   tags:
     - always
+  run_once: true
   tasks:
     - name: 显示部署成功信息
       debug:
         msg:
           - "=========================================="
-          - "OpenStack 部署完成！"
+          - "✅ OpenStack 简单模式部署完成！"
           - "=========================================="
-          - "控制节点: {{ controller_ip }}"
+          - "部署模式: 简单模式 (All-in-One)"
           - "OpenStack 版本: {{ openstack_release }}"
+          - "控制节点: {{ groups['keystone'][0] }}"
           - ""
           - "访问信息:"
-          - "  Horizon Dashboard: http://{{ controller_ip }}/dashboard"
+          - "  Horizon Dashboard: http://{{ api_endpoint }}/dashboard"
           - "  Keystone API: {{ keystone_endpoint }}"
           - ""
           - "管理员凭证:"
+          - "  域: Default"
           - "  用户名: admin"
           - "  密码: {{ keystone_admin_password }}"
           - ""
@@ -133,4 +212,8 @@
           - "  openstack compute service list"
           - "  openstack network agent list"
           - "  openstack volume service list"
+          - ""
+          - "下一步操作:"
+          - "  1. 初始化环境: bash scripts/初始化环境资源/init-openstack-env.sh"
+          - "  2. 测试环境: bash scripts/测试环境/test-openstack-all.sh"
           - "=========================================="

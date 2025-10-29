@@ -1,0 +1,56 @@
+---
+# Swift Proxy 节点部署
+
+- name: 安装 Swift Proxy 软件包
+  yum:
+    name: "{{ swift_proxy_packages }}"
+    state: present
+  register: swift_proxy_install
+
+- name: 创建 Swift 配置目录
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: swift
+    group: swift
+    mode: '0755'
+  loop:
+    - /etc/swift
+    - /var/cache/swift
+
+- name: 配置 Swift Proxy Server
+  template:
+    src: proxy-server.conf.j2
+    dest: /etc/swift/proxy-server.conf
+    owner: swift
+    group: swift
+    mode: '0640'
+  notify: restart swift-proxy
+
+- name: 注册 Keystone 服务
+  include_tasks: keystone.yml
+  when: inventory_hostname == groups['swift_proxy'][0]
+
+- name: 配置 swift.conf
+  template:
+    src: swift.conf.j2
+    dest: /etc/swift/swift.conf
+    owner: swift
+    group: swift
+    mode: '0640'
+
+- name: 启动并启用 Swift Proxy 服务
+  systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  loop:
+    - openstack-swift-proxy
+    - memcached
+
+- name: 等待 Swift Proxy 服务启动
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 8080
+    delay: 3
+    timeout: 30

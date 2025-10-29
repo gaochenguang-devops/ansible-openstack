@@ -1,0 +1,5 @@
+---
+# Swift Rocky 版本配置
+
+swift_version: "rocky"
+swift_api_version: "v1"

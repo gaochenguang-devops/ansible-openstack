@@ -321,7 +321,6 @@
 - name: 等待 Nova 服务启动
   wait_for:
     timeout: 10
-  delegate_to: localhost
 
 - name: 发现计算节点
   command: su -s /bin/sh -c "nova-manage cell_v2 discover_hosts --verbose" nova

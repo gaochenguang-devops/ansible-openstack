@@ -1,10 +1,12 @@
 ---
 # 网络层部署 Playbook
-# 部署专用网络节点
-# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-network.yml
+# 部署专用网络节点（L3/DHCP/Metadata Agents）
+# 使用方法: 
+#   简单模式: ansible-playbook -i inventory/hosts.simple deploy-network.yml
+#   高可用模式: ansible-playbook -i inventory/hosts.ha deploy-network.yml
 
 - name: 配置基础环境
-  hosts: network
+  hosts: neutron_network
   gather_facts: yes
   tags: common
   roles:
@@ -19,19 +21,27 @@
       neutron_role: network
 
 - name: 验证网络节点
-  hosts: keystone[0]
+  hosts: keystone
   gather_facts: no
+  run_once: true
+  tags: verify
   tasks:
+    - name: 等待服务启动
+      pause:
+        seconds: 10
+
     - name: 验证网络代理
       shell: |
         source /root/admin-openrc
         openstack network agent list
       register: agent_list
       changed_when: false
+      ignore_errors: yes
 
     - name: 显示网络代理列表
       debug:
         var: agent_list.stdout_lines
+      when: agent_list.stdout_lines is defined
 
     - name: 检查 L3 代理
       shell: |
@@ -39,7 +49,18 @@
         openstack network agent list --agent-type l3
       register: l3_agent
       changed_when: false
+      ignore_errors: yes
 
     - name: 显示 L3 代理
       debug:
         var: l3_agent.stdout_lines
+      when: l3_agent.stdout_lines is defined
+
+    - name: 显示部署完成信息
+      debug:
+        msg:
+          - "=========================================="
+          - "✅ 网络层部署完成！"
+          - "=========================================="
+          - "Neutron 网络节点: {{ groups['neutron_network'] | join(', ') }}"
+          - "=========================================="

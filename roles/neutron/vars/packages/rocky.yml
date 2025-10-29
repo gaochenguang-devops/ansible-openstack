@@ -13,6 +13,7 @@ neutron_network_packages:
   - openstack-neutron-l3
   - openstack-neutron-dhcp
   - openstack-neutron-metering
+  - openstack-neutron
   - ebtables
   - ipset
 

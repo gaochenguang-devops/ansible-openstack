@@ -22,14 +22,14 @@
 #
 # ============================================================
 
-enable_ha: true  # 🔧 必须修改: false=简单部署, true=高可用部署
+enable_ha: false  # 🔧 必须修改: false=简单部署, true=高可用部署
 
 # ============================================================
 # 【必须修改】所有部署模式都需要修改的配置
 # ============================================================
 
 # 1. OpenStack 版本
-openstack_release: queens  # 🔧 必须修改: queens, rocky, stein, train, ussuri, victoria, wallaby
+openstack_release: stein  # 🔧 必须修改: queens, rocky, stein, train, ussuri, victoria, wallaby
 
 # 2. 网络配置
 # 管理网络 - OpenStack 服务间通信
@@ -79,7 +79,7 @@ haproxy_timeout_server: "1m"
 mariadb_cluster_name: "openstack_cluster"
 mariadb_replication_user: "repl"
 mariadb_replication_password: "repl_pass"  # 🔧 高可用建议修改
-mariadb_wsrep_cluster_address: "gcomm://{% if 'mariadb' in groups %}{% for host in groups['mariadb'] %}{{ hostvars[host]['ansible_host'] }}{% if not loop.last %},{% endif %}{% endfor %}{% else %}{{ hostvars[groups['controller'][0]]['ansible_host'] }}{% endif %}"
+mariadb_wsrep_cluster_address: "gcomm://{% if 'mariadb' in groups %}{% for host in groups['mariadb'] %}{{ hostvars[host]['ansible_host'] }}{% if not loop.last %},{% endif %}{% endfor %}{% else %}{{ hostvars[groups['keystone'][0]]['ansible_host'] }}{% endif %}"
 
 # RabbitMQ 集群配置
 rabbitmq_cluster_name: "openstack_rabbit"
@@ -87,7 +87,7 @@ rabbitmq_erlang_cookie: "CHANGEME_ERLANG_COOKIE_12345678"  # 🔧 高可用必�
 rabbitmq_cluster_partition_handling: "autoheal"
 
 # Memcached 集群配置（自动检测主机组）
-memcached_cluster: "{% if 'memcached' in groups %}{% for host in groups['memcached'] %}{{ hostvars[host]['ansible_host'] }}:11211{% if not loop.last %},{% endif %}{% endfor %}{% else %}{{ hostvars[groups['controller'][0]]['ansible_host'] }}:11211{% endif %}"
+memcached_cluster: "{% if 'memcached' in groups %}{% for host in groups['memcached'] %}{{ hostvars[host]['ansible_host'] }}:11211{% if not loop.last %},{% endif %}{% endfor %}{% else %}{{ hostvars[groups['keystone'][0]]['ansible_host'] }}:11211{% endif %}"
 
 # ============================================================
 # 【可选修改】OpenStack 服务配置
@@ -111,6 +111,16 @@ metadata_secret: "metadata_secret"
 cinder_password: "cinder_pass"
 heat_password: "heat_pass"
 heat_domain_admin_password: "heat_domain_pass"
+swift_password: "swift_pass"
+
+# Swift 配置
+swift_hash_prefix: "changeme_swift_hash_prefix_32"
+swift_hash_suffix: "changeme_swift_hash_suffix_32"
+swift_storage_devices:
+  - /dev/sdb
+  - /dev/sdc
+swift_replicas: 3
+swift_part_power: 10
 
 # Horizon 配置
 horizon_secret_key: "horizon_secret_key_change_me"
@@ -124,7 +134,7 @@ cinder_enable_backup: false
 # ============================================================
 
 # 控制节点 IP（自动从 inventory 获取）
-controller_ip: "{{ hostvars[groups['controller'][0]]['ansible_host'] }}"
+controller_ip: "{{ hostvars[groups['keystone'][0]]['ansible_host'] }}"
 
 # 服务端点（自动根据 enable_ha 切换）
 api_endpoint: "{{ vip_address if enable_ha else controller_ip }}"

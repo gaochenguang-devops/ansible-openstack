@@ -1,0 +1,56 @@
+---
+# SSH 免密登录配置
+# 使用方法: ansible-playbook -i inventory/hosts.simple auth.yml --ask-pass
+
+- name: 生成 SSH 密钥
+  hosts: localhost
+  gather_facts: yes
+  vars:
+    ssh_key_path: "{{ ansible_env.HOME }}/.ssh/id_rsa"
+  tasks:
+    - name: 检查 SSH 密钥
+      stat:
+        path: "{{ ssh_key_path }}"
+      register: ssh_key_file
+    
+    - name: 生成 SSH 密钥对
+      shell: ssh-keygen -t rsa -b 4096 -f {{ ssh_key_path }} -N '' -C "ansible@{{ ansible_hostname }}"
+      when: not ssh_key_file.stat.exists
+
+- name: 分发 SSH 公钥
+  hosts: all_nodes
+  gather_facts: no
+  vars:
+    ssh_key_path: "{{ lookup('env', 'HOME') }}/.ssh/id_rsa"
+  tasks:
+    - name: 创建 .ssh 目录
+      file:
+        path: "{{ ansible_env.HOME | default('/root') }}/.ssh"
+        state: directory
+        mode: '0700'
+    
+    - name: 添加公钥
+      authorized_key:
+        user: "{{ ansible_user | default('root') }}"
+        state: present
+        key: "{{ lookup('file', ssh_key_path + '.pub') }}"
+
+- name: 验证连接
+  hosts: all_nodes
+  gather_facts: no
+  tasks:
+    - name: 测试连接
+      ping:
+
+- name: 显示完成信息
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: 完成提示
+      debug:
+        msg:
+          - "=========================================="
+          - "✅ SSH 免密登录配置完成"
+          - "=========================================="
+          - "验证: ansible all_nodes -i inventory/hosts.simple -m ping"
+          - "=========================================="

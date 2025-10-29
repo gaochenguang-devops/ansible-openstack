@@ -82,47 +82,85 @@
     - glance
 
 # ==================== 阶段 8: OpenStack 计算服务 ====================
-- name: 部署 Nova 服务
-  hosts: nova_controller:nova_compute
+- name: 部署 Nova 控制节点
+  hosts: nova_controller
   gather_facts: yes
   tags:
     - nova
     - nova_controller
+    - compute
+  roles:
+    - role: nova
+      nova_role: controller
+
+- name: 部署 Nova 计算节点
+  hosts: nova_compute
+  gather_facts: yes
+  tags:
+    - nova
     - nova_compute
     - compute
   roles:
     - role: nova
-      # 不指定 nova_role，让其自动检测节点角色
-      # controller03 会被自动识别为既是控制节点又是计算节点
+      nova_role: compute
 
 # ==================== 阶段 9: OpenStack 网络服务 ====================
-- name: 部署 Neutron 网络服务
-  hosts: neutron_controller:neutron_network:neutron_compute
+- name: 部署 Neutron 控制节点
+  hosts: neutron_controller
   gather_facts: yes
   tags:
     - neutron
     - neutron_controller
+    - network
+  roles:
+    - role: neutron
+      neutron_role: controller
+
+- name: 部署 Neutron 网络节点
+  hosts: neutron_network
+  gather_facts: yes
+  tags:
+    - neutron
     - neutron_network
+    - network
+  roles:
+    - role: neutron
+      neutron_role: network
+
+- name: 部署 Neutron 计算节点
+  hosts: neutron_compute
+  gather_facts: yes
+  tags:
+    - neutron
     - neutron_compute
     - network
   roles:
     - role: neutron
-      # 不指定 neutron_role，让其自动检测节点角色
-      # controller03 会被自动识别为既是控制节点又是计算节点
+      neutron_role: compute
 
 # ==================== 阶段 10: OpenStack 块存储服务 ====================
-- name: 部署 Cinder 块存储服务
-  hosts: cinder_controller:cinder_volume
+- name: 部署 Cinder 控制节点
+  hosts: cinder_controller
   gather_facts: yes
   tags:
     - cinder
     - cinder_controller
+    - storage
+  roles:
+    - role: cinder
+      cinder_role: controller
+
+- name: 部署 Cinder 存储节点
+  hosts: cinder_volume
+  gather_facts: yes
+  tags:
+    - cinder
     - cinder_volume
     - storage
   roles:
     - role: cinder
-      # 不指定 cinder_role，让其自动检测节点角色
-      # controller01 会被自动识别为既是控制节点又是存储节点
+      cinder_role: volume
+
 
 # ==================== 阶段 11: OpenStack 编排服务 ====================
 - name: 部署 Heat 编排服务
@@ -144,7 +182,30 @@
   roles:
     - horizon
 
-# ==================== 阶段 13: 部署后验证 ====================
+# ==================== 阶段 13: OpenStack 对象存储服务 ====================
+- name: 部署 Swift 代理节点
+  hosts: swift_proxy
+  gather_facts: yes
+  tags:
+    - swift
+    - swift_proxy
+    - object-storage
+  roles:
+    - role: swift
+      swift_role: proxy
+
+- name: 部署 Swift 存储节点
+  hosts: swift_storage
+  gather_facts: yes
+  tags:
+    - swift
+    - swift_storage
+    - object-storage
+  roles:
+    - role: swift
+      swift_role: storage
+
+# ==================== 阶段 14: 部署后验证 ====================
 - name: 验证部署
   hosts: keystone[0]
   gather_facts: no

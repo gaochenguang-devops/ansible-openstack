@@ -14,6 +14,13 @@ SECRET_KEY='{{ horizon_secret_key }}'
 HORIZON_CONFIG['dashboards'] = ('project', 'admin', 'settings',)
 HORIZON_CONFIG['default_dashboard'] = 'project'
 
+# Swift Object Store Panel
+{% if service_deployed.swift | default(false) %}
+HORIZON_CONFIG["swift"] = True
+{% else %}
+HORIZON_CONFIG["swift"] = False
+{% endif %}
+
 # Disable services that are not deployed
 {% if not service_deployed.cinder | default(true) %}
 OPENSTACK_CINDER_FEATURES = {
@@ -78,9 +85,21 @@ OPENSTACK_HEAT_STACK = {
 }
 {% endif %}
 
+{% if service_deployed.swift | default(false) %}
+# Swift Object Storage configuration
+OPENSTACK_ENABLE_SWIFT = True
+SWIFT_FILE_TRANSFER_CHUNK_SIZE = 512 * 1024
+OPENSTACK_SWIFT_FEATURES = {
+    'can_set_mount_point': False,
+    'can_set_password': False,
+}
+{% else %}
+OPENSTACK_ENABLE_SWIFT = False
+SWIFT_FILE_TRANSFER_CHUNK_SIZE = 512 * 1024
+{% endif %}
+
 API_RESULT_LIMIT = 1000
 API_RESULT_PAGE_SIZE = 20
-SWIFT_FILE_TRANSFER_CHUNK_SIZE = 512 * 1024
 DROPDOWN_MAX_ITEMS = 30
 TIME_ZONE = "{{ timezone }}"
 
@@ -108,6 +127,9 @@ OPENSTACK_API_VERSIONS = {
 {% if service_deployed.heat | default(true) %}
     "orchestration": 1,
 {% endif %}
+{% if service_deployed.swift | default(false) %}
+    "object-store": 1,
+{% endif %}
 }
 
 # Keystone multi-domain support
@@ -132,6 +154,9 @@ POLICY_FILES = {
 {% endif %}
 {% if service_deployed.heat | default(true) %}
     'orchestration': 'heat_policy.json',
+{% endif %}
+{% if service_deployed.swift | default(false) %}
+    'object-store': 'swift_policy.json',
 {% endif %}
 }
 

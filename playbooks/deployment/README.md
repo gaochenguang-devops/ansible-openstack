@@ -1,277 +1,244 @@
-# OpenStack 部署 Playbooks
-
-本目录包含 OpenStack 的各种部署 playbook，支持简单模式和高可用模式部署。
-
-## 📋 Playbook 列表
-
-### 主部署 Playbooks
-
-| Playbook | 说明 | 适用场景 | 使用方法 |
-|----------|------|---------|---------|
-| `site.yml` | 简单模式完整部署 | 测试/开发环境 | `ansible-playbook playbooks/deployment/site.yml` |
-| `site-ha.yml` | 高可用模式完整部署 | 生产环境 | `ansible-playbook -i inventory/hosts.ha playbooks/deployment/site-ha.yml` |
-
-### 分层部署 Playbooks
-
-| Playbook | 说明 | 包含服务 | 使用方法 |
-|----------|------|---------|---------|
-| `deploy-infrastructure.yml` | 基础设施层 | HAProxy, Keepalived, MariaDB, RabbitMQ, Memcached | `ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-infrastructure.yml` |
-| `deploy-control.yml` | 控制层 | Keystone, Glance, Nova Controller, Neutron Controller, Cinder Controller, Heat, Horizon | `ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml` |
-| `deploy-compute.yml` | 计算层 | Nova Compute, Neutron Compute | `ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-compute.yml` |
-| `deploy-network.yml` | 网络层 | Neutron Network (专用网络节点) | `ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-network.yml` |
-| `deploy-storage.yml` | 存储层 | Cinder Volume | `ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-storage.yml` |
-| `deploy-orchestration.yml` | 编排服务 | Heat | `ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-orchestration.yml` |
-
-## 🚀 快速开始
-
-### 简单模式（测试/开发环境）
-
-```bash
-# 1. 配置主机清单
-vim inventory/hosts
-
-# 2. 配置变量
-vim playbooks/deployment/group_vars/all.yml
-# 设置 enable_ha: false
-
-# 3. 完整部署
-ansible-playbook playbooks/deployment/site.yml
-
-# 或仅部署特定服务
-ansible-playbook playbooks/deployment/site.yml --tags keystone
-ansible-playbook playbooks/deployment/site.yml --tags heat
-```
-
-### 高可用模式（生产环境）
-
-#### 方式 1: 完整部署
-
-```bash
-# 一次性部署所有服务
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/site-ha.yml
-```
-
-#### 方式 2: 分层部署（推荐）⭐
-
-```bash
-# 步骤 1: 基础设施层
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-infrastructure.yml
-
-# 步骤 2: 控制层（包含 Heat）
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml
-
-# 步骤 3: 计算层
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-compute.yml
-
-# 步骤 4: 网络层（可选）
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-network.yml
-
-# 步骤 5: 存储层
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-storage.yml
-```
-
-#### 方式 3: 单独部署服务
-
-```bash
-# 仅部署 Keystone
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml --tags keystone
-
-# 仅部署 Heat
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml --tags heat
-
-# 或使用独立的 Heat playbook
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-orchestration.yml
-```
-
-## 📝 部署顺序
-
-### 必须遵循的顺序
-
-1. **基础设施层** (`deploy-infrastructure.yml`) ← **必须最先部署**
-   - HAProxy, Keepalived
-   - MariaDB, RabbitMQ, Memcached
-
-2. **控制层** (`deploy-control.yml`)
-   - Keystone ← **必须最先**
-   - Glance
-   - Nova Controller
-   - Neutron Controller
-   - Cinder Controller
-   - Heat
-   - Horizon
-
-3. **计算/网络/存储层** (可并行)
-   - Compute (`deploy-compute.yml`)
-   - Network (`deploy-network.yml`)
-   - Storage (`deploy-storage.yml`)
-
-### 服务依赖关系
-
-```
-MariaDB/RabbitMQ/Memcached
-    ↓
-Keystone (认证服务)
-    ↓
-┌─────────┬──────────┬──────────┬──────────┬──────────┐
-│ Glance  │ Nova     │ Neutron  │ Cinder   │ Heat     │
-└─────────┴──────────┴──────────┴──────────┴──────────┘
-                ↓
-            Horizon
-```
-
-## 🎯 使用场景
-
-### 场景 1: 全新部署
-
-```bash
-# 高可用环境，推荐分层部署
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-infrastructure.yml
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-compute.yml
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-storage.yml
-```
-
-### 场景 2: 添加新服务
-
-```bash
-# 添加 Heat 编排服务到已有环境
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-orchestration.yml
-```
-
-### 场景 3: 扩展计算节点
-
-```bash
-# 只部署新的计算节点
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-compute.yml --limit compute03
-```
-
-### 场景 4: 更新特定服务
-
-```bash
-# 更新 Nova 服务
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml --tags nova_controller
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-compute.yml
-```
-
-### 场景 5: 故障恢复
-
-```bash
-# 重新部署失败的服务
-ansible-playbook -i inventory/hosts.ha playbooks/deployment/deploy-control.yml --tags heat
-```
-
-## 🔧 Tags 使用
-
-每个 playbook 都支持使用 tags 来部署特定组件：
-
-### deploy-infrastructure.yml
-```bash
---tags haproxy         # 仅部署 HAProxy
---tags keepalived      # 仅部署 Keepalived
---tags mariadb         # 仅部署 MariaDB
---tags rabbitmq        # 仅部署 RabbitMQ
---tags memcached       # 仅部署 Memcached
-```
-
-### deploy-control.yml
-```bash
---tags keystone        # 仅部署 Keystone
---tags glance          # 仅部署 Glance
---tags nova_controller # 仅部署 Nova Controller
---tags neutron_controller # 仅部署 Neutron Controller
---tags cinder_controller # 仅部署 Cinder Controller
---tags heat            # 仅部署 Heat
---tags horizon         # 仅部署 Horizon
-```
-
-### deploy-compute.yml
-```bash
---tags nova_compute    # 仅部署 Nova Compute
---tags neutron_compute # 仅部署 Neutron Compute
-```
-
-## ⏱️ 部署时间参考
-
-| 阶段 | 时间 | 说明 |
-|------|------|------|
-| 基础设施层 | 15-20 分钟 | HAProxy, Keepalived, MariaDB, RabbitMQ, Memcached |
-| 控制层 | 25-35 分钟 | Keystone, Glance, Nova, Neutron, Cinder, Heat, Horizon |
-| 计算层 | 10-15 分钟/节点 | Nova Compute, Neutron Compute |
-| 网络层 | 10-15 分钟 | Neutron Network (专用节点) |
-| 存储层 | 10-15 分钟/节点 | Cinder Volume |
-| Heat 单独 | 5-10 分钟 | Heat 编排服务 |
-
-**总计**: 约 1-2 小时（取决于节点数量和网络速度）
-
-## 🐛 故障排查
-
-### 部署失败
-
-```bash
-# 1. 查看详细错误
-ansible-playbook ... -vvv
-
-# 2. 检查主机连通性
-ansible all -i inventory/hosts.ha -m ping
-
-# 3. 查看日志
-tail -f /var/log/ansible.log
-
-# 4. 重新运行失败的任务
-ansible-playbook ... --start-at-task="失败的任务名"
-```
-
-### 服务验证
-
-```bash
-# 验证所有服务
-source /root/admin-openrc
-openstack service list
-openstack endpoint list
-
-# 验证计算服务
-openstack compute service list
-openstack hypervisor list
-
-# 验证网络服务
-openstack network agent list
-
-# 验证存储服务
-openstack volume service list
-
-# 验证编排服务
-openstack orchestration service list
-```
-
-## 📚 相关文档
-
-- [简单模式部署快速参考](../../简单模式部署快速参考.md)
-- [高可用模式快速开始](../../高可用模式快速开始.md)
-- [高可用部署完整手册](../../docs/高可用部署完整手册.md)
-- [Heat 使用指南](../../docs/Heat使用指南.md)
-- [项目结构说明](../../项目结构说明.md)
-
-## ⚠️ 注意事项
-
-1. **顺序很重要**: 必须先部署基础设施层，再部署控制层
-2. **配置检查**: 部署前检查 `group_vars/all.yml` 配置
-3. **网络要求**: 确保所有节点网络互通
-4. **密码安全**: 生产环境使用 `ansible-vault` 加密密码
-5. **备份重要**: 部署前备份现有配置
-6. **测试验证**: 每个阶段部署后验证服务状态
-
-## 🎓 最佳实践
-
-1. **分层部署**: 生产环境推荐使用分层部署方式
-2. **逐步验证**: 每个阶段部署后验证服务正常
-3. **使用 Tags**: 使用 tags 加快部署特定服务
-4. **限制主机**: 使用 `--limit` 仅操作特定节点
-5. **检查模式**: 使用 `--check` 预览变更
-6. **详细日志**: 出错时使用 `-vvv` 查看详细信息
+# OpenStack 部署剧本说明
+
+## 部署剧本列表
+
+### 完整部署剧本
+
+| 剧本 | 用途 | 使用场景 |
+|------|------|---------|
+| `site.yml` | 简单模式完整部署 | 测试环境、All-in-One |
+| `site-ha.yml` | 高可用模式完整部署 | 生产环境、集群部署 |
+
+### 分步骤部署剧本
+
+| 剧本 | 部署内容 | 依赖 |
+|------|---------|------|
+| `deploy-infrastructure.yml` | HAProxy, Keepalived, MariaDB, RabbitMQ, Memcached | 无 |
+| `deploy-control.yml` | Keystone, Glance, Nova API, Neutron API, Cinder API, Heat, Horizon | Infrastructure |
+| `deploy-compute.yml` | Nova Compute, Neutron Compute Agent | Control |
+| `deploy-network.yml` | Neutron Network Node (L3, DHCP, Metadata) | Control |
+| `deploy-storage.yml` | Cinder Volume | Control |
+| `deploy-object-storage.yml` | Swift Proxy, Swift Storage | Control |
+| `deploy-orchestration.yml` | Heat | Control |
 
 ---
 
-**文档版本**: 2.1  
-**更新日期**: 2024-10-27  
-**维护者**: OpenStack Ansible Team
+## ⚠️ 重要警告
 
+### 分步骤部署冲突问题
+
+**问题 1: common role 重复执行**
+- 每个分步骤剧本都会执行 common role
+- 如果节点属于多个分组，会重复配置
+
+**问题 2: 节点分组重叠**
+- 简单模式下，多个服务可能在同一节点
+- 会导致 common role 在同一节点执行多次
+
+**问题 3: 依赖关系**
+- 必须按顺序执行：Infrastructure → Control → Compute/Network/Storage
+- 跳过步骤会导致失败
+
+---
+
+## 使用方法
+
+### 方法 1: 完整部署（推荐）
+
+```bash
+# 简单模式
+ansible-playbook -i inventory/hosts.simple site.yml
+
+# 高可用模式
+ansible-playbook -i inventory/hosts.ha site-ha.yml
+```
+
+**优点：**
+- 无需担心依赖关系
+- 无需担心重复执行
+- 一次完成所有部署
+
+---
+
+### 方法 2: 分步骤部署（高级用户）
+
+**⚠️ 必须严格按照以下顺序执行：**
+
+```bash
+# 步骤 1: 基础设施（第一个执行，包含 common）
+ansible-playbook -i inventory/hosts.ha deploy-infrastructure.yml
+
+# 步骤 2: 控制层（跳过 common 避免重复）
+ansible-playbook -i inventory/hosts.ha deploy-control.yml --skip-tags common
+
+# 步骤 3: 计算层（跳过 common 避免重复）
+ansible-playbook -i inventory/hosts.ha deploy-compute.yml --skip-tags common
+
+# 步骤 4: 网络层（可选，跳过 common 避免重复）
+ansible-playbook -i inventory/hosts.ha deploy-network.yml --skip-tags common
+
+# 步骤 5: 存储层（可选，跳过 common 避免重复）
+ansible-playbook -i inventory/hosts.ha deploy-storage.yml --skip-tags common
+
+# 步骤 6: 对象存储层（可选，跳过 common 避免重复）
+ansible-playbook -i inventory/hosts.ha deploy-object-storage.yml --skip-tags common
+```
+
+**关键点：**
+- ✅ 只有第一个剧本（deploy-infrastructure.yml）执行 common
+- ✅ 所有后续剧本必须添加 `--skip-tags common`
+- ✅ 必须按顺序执行，不能跳过
+
+---
+
+### 方法 3: 选择性部署（扩容或重部署）
+
+```bash
+# 只部署某个组件
+ansible-playbook -i inventory/hosts.ha site-ha.yml --tags keystone
+
+# 扩容计算节点
+ansible-playbook -i inventory/hosts.ha site-ha.yml \
+  --tags nova_compute,neutron_compute \
+  --limit new_compute01
+```
+
+---
+
+## 依赖关系图
+
+```
+┌─────────────────────────────────────┐
+│ 1. deploy-infrastructure.yml       │
+│    - Common (all_nodes)             │
+│    - HAProxy, Keepalived            │
+│    - MariaDB, RabbitMQ, Memcached   │
+└────────────────┬────────────────────┘
+                 │
+                 │ 必须先执行
+                 ↓
+┌─────────────────────────────────────┐
+│ 2. deploy-control.yml               │
+│    - Keystone, Glance               │
+│    - Nova API, Neutron API          │
+│    - Cinder API, Heat, Horizon      │
+└────────────────┬────────────────────┘
+                 │
+                 │ 必须先执行
+      ┌──────────┼──────────┬──────────┬──────────┐
+      ↓          ↓          ↓          ↓          ↓
+┌──────────┐┌─────────┐┌─────────┐┌─────────┐┌─────────┐
+│ Compute  ││ Network ││ Storage ││  Swift  ││  Heat   │
+└──────────┘└─────────┘└─────────┘└─────────┘└─────────┘
+   3a          3b         3c         3d         3e
+```
+
+---
+
+## 标签说明
+
+### 通用标签
+
+- `common` - 基础环境配置
+- `verify` - 验证部署
+
+### 服务标签
+
+| 标签 | 服务 |
+|------|------|
+| `haproxy` | HAProxy 负载均衡 |
+| `keepalived` | Keepalived 高可用 |
+| `mariadb` | MariaDB 数据库 |
+| `rabbitmq` | RabbitMQ 消息队列 |
+| `memcached` | Memcached 缓存 |
+| `keystone` | Keystone 认证服务 |
+| `glance` | Glance 镜像服务 |
+| `nova` | Nova 计算服务 |
+| `nova_controller` | Nova 控制节点 |
+| `nova_compute` | Nova 计算节点 |
+| `neutron` | Neutron 网络服务 |
+| `neutron_controller` | Neutron 控制节点 |
+| `neutron_network` | Neutron 网络节点 |
+| `neutron_compute` | Neutron 计算节点 |
+| `cinder` | Cinder 块存储服务 |
+| `cinder_controller` | Cinder 控制节点 |
+| `cinder_volume` | Cinder 存储节点 |
+| `heat` | Heat 编排服务 |
+| `horizon` | Horizon 仪表板 |
+| `swift` | Swift 对象存储 |
+| `swift_proxy` | Swift 代理节点 |
+| `swift_storage` | Swift 存储节点 |
+
+---
+
+## 常见问题
+
+### Q1: 为什么需要 `--skip-tags common`？
+
+**A:** 因为每个分步骤剧本都包含 common role。如果不跳过，在简单模式下可能会在同一节点上执行多次，导致：
+- 配置被覆盖
+- 浪费时间
+- 可能产生不一致
+
+### Q2: 可以跳过某个步骤吗？
+
+**A:** 不可以。必须按顺序执行，因为存在依赖关系：
+- Control 依赖 Infrastructure
+- Compute/Network/Storage 依赖 Control
+
+### Q3: 如何只重新部署某个服务？
+
+**A:** 使用标签：
+```bash
+ansible-playbook -i inventory/hosts.ha site-ha.yml --tags keystone
+```
+
+### Q4: 分步骤部署和完整部署有什么区别？
+
+**A:**
+- **完整部署**: 一次性部署所有组件，自动处理依赖关系
+- **分步骤部署**: 分阶段部署，需要手动管理依赖关系和 common role
+
+---
+
+## 推荐实践
+
+### 测试环境
+
+```bash
+# 使用完整部署
+ansible-playbook -i inventory/hosts.simple site.yml
+```
+
+### 生产环境首次部署
+
+```bash
+# 使用完整部署
+ansible-playbook -i inventory/hosts.ha site-ha.yml
+```
+
+### 生产环境分阶段部署
+
+```bash
+# 按顺序执行，注意 --skip-tags common
+ansible-playbook -i inventory/hosts.ha deploy-infrastructure.yml
+ansible-playbook -i inventory/hosts.ha deploy-control.yml --skip-tags common
+ansible-playbook -i inventory/hosts.ha deploy-compute.yml --skip-tags common
+```
+
+### 扩容场景
+
+```bash
+# 扩容计算节点
+ansible-playbook -i inventory/hosts.ha site-ha.yml \
+  --tags nova_compute,neutron_compute \
+  --limit new_node
+```
+
+---
+
+## 更多文档
+
+- [部署策略指南](../../docs/DEPLOYMENT_STRATEGIES.md)
+- [故障排除](../../docs/TROUBLESHOOTING.md)
+- [Ansible 语法规范](../../docs/ANSIBLE_SYNTAX_RULES.md)

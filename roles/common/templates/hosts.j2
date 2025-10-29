@@ -2,6 +2,6 @@
 ::1         localhost localhost.localdomain localhost6 localhost6.localdomain6
 
 # OpenStack Nodes
-{% for host in groups['openstack'] %}
+{% for host in groups['all_nodes'] %}
 {{ hostvars[host]['ansible_host'] }}  {{ host }}
 {% endfor %}

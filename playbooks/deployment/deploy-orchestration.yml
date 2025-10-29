@@ -1,16 +1,16 @@
 ---
 # Heat 编排服务部署 Playbook
 # 独立部署 Heat 编排服务
-# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-orchestration.yml
+# 使用方法: 
+#   简单模式: ansible-playbook -i inventory/hosts.simple deploy-orchestration.yml
+#   高可用模式: ansible-playbook -i inventory/hosts.ha deploy-orchestration.yml
 
-- name: 配置基础环境（如果需要）
+- name: 配置基础环境
   hosts: heat
   gather_facts: yes
   tags: common
-  tasks:
-    - name: 检查基础环境
-      debug:
-        msg: "确保基础环境已配置"
+  roles:
+    - common
 
 - name: 部署 Heat 编排服务
   hosts: heat
@@ -20,8 +20,9 @@
     - heat
 
 - name: 验证 Heat 服务
-  hosts: heat[0]
+  hosts: heat
   gather_facts: no
+  run_once: true
   tags: verify
   tasks:
     - name: 等待服务启动

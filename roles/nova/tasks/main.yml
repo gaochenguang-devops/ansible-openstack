@@ -1,29 +1,31 @@
 ---
-# Nova 部署入口 - 根据 nova_role 选择部署模式
-# 支持 All-in-One 模式（控制节点和计算节点在同一台机器）
+# Nova 部署入口
+# 支持手动设置节点角色或自动检测
 
 - name: Determine MariaDB host group
   set_fact:
-    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'nova_controller' }}"
   run_once: true
 
 - name: Create Nova databases and users
   include_tasks: database.yml
   when: 
-    - "'controller' in group_names or 'nova_controller' in group_names"
-    - inventory_hostname == groups['controller'][0] or inventory_hostname == groups['nova_controller'][0]
+    - "'nova_controller' in group_names"
+    - inventory_hostname == groups['nova_controller'][0]
 
-- name: 自动检测节点角色（兼容简单模式和高可用模式）
+# 手动设置节点角色（优先级高于自动检测）
+- name: 设置节点角色（手动模式）
   set_fact:
-    nova_is_controller: "{{ 'controller' in group_names or 'nova_controller' in group_names }}"
-    nova_is_compute: "{{ 'compute' in group_names or 'nova_compute' in group_names }}"
-  when: nova_role is not defined
-
-- name: 手动指定角色模式
-  set_fact:
-    nova_is_controller: "{{ nova_role == 'controller' or nova_role == 'all' }}"
-    nova_is_compute: "{{ nova_role == 'compute' or nova_role == 'all' }}"
+    nova_is_controller: "{{ nova_role == 'controller' }}"
+    nova_is_compute: "{{ nova_role == 'compute' }}"
   when: nova_role is defined
+
+# 自动检测节点角色（当未手动指定时）
+- name: 自动检测节点角色
+  set_fact:
+    nova_is_controller: "{{ 'nova_controller' in group_names }}"
+    nova_is_compute: "{{ 'nova_compute' in group_names }}"
+  when: nova_role is not defined
 
 - name: 加载版本特定配置
   include_vars: "versions/{{ openstack_release }}.yml"
@@ -40,10 +42,9 @@
       - "Nova 部署配置"
       - "=========================================="
       - "OpenStack 版本: {{ openstack_release }}"
-      - "部署模式:"
+      - "节点角色:"
       - "  控制节点: {{ nova_is_controller }}"
       - "  计算节点: {{ nova_is_compute }}"
-      - "  All-in-One: {{ nova_is_controller and nova_is_compute }}"
       - "=========================================="
 
 - name: 部署 Nova 控制节点
@@ -60,27 +61,9 @@
       - "=========================================="
       - "✅ Nova 计算服务部署完成！"
       - "=========================================="
-      - "部署模式:"
+      - "当前节点: {{ inventory_hostname }}"
       - "  控制节点: {{ nova_is_controller }}"
       - "  计算节点: {{ nova_is_compute }}"
-      - "  All-in-One: {{ nova_is_controller and nova_is_compute }}"
-      - ""
-      - "验证命令:"
-      - "  source /root/admin-openrc"
-      - "  openstack compute service list"
-      - "  openstack hypervisor list"
-      - "=========================================="
-
-- name: Nova 部署完成
-  debug:
-    msg:
-      - "=========================================="
-      - "✅ Nova 计算服务部署完成！"
-      - "=========================================="
-      - "部署模式:"
-      - "  控制节点: {{ nova_is_controller }}"
-      - "  计算节点: {{ nova_is_compute }}"
-      - "  All-in-One: {{ nova_is_controller and nova_is_compute }}"
       - ""
       - "验证命令:"
       - "  source /root/admin-openrc"

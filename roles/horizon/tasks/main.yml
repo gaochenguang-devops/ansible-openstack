@@ -3,13 +3,13 @@
 - name: Detect deployed OpenStack services from inventory
   set_fact:
     service_deployed:
-      keystone: "{{ 'keystone' in groups or 'controller' in groups }}"
-      glance: "{{ 'glance' in groups or 'controller' in groups }}"
-      nova: "{{ 'nova_controller' in groups or 'nova_compute' in groups or 'controller' in groups or 'compute' in groups }}"
-      neutron: "{{ 'neutron_controller' in groups or 'neutron_network' in groups or 'neutron_compute' in groups or 'controller' in groups or 'compute' in groups }}"
-      cinder: "{{ 'cinder_controller' in groups or 'cinder_volume' in groups or 'storage' in groups or 'controller' in groups }}"
-      heat: "{{ 'heat' in groups or 'controller' in groups }}"
-      swift: "{{ 'swift' in groups }}"
+      keystone: "{{ 'keystone' in groups }}"
+      glance: "{{ 'glance' in groups }}"
+      nova: "{{ 'nova_controller' in groups or 'nova_compute' in groups }}"
+      neutron: "{{ 'neutron_controller' in groups or 'neutron_network' in groups or 'neutron_compute' in groups }}"
+      cinder: "{{ 'cinder_controller' in groups or 'cinder_volume' in groups }}"
+      heat: "{{ 'heat' in groups }}"
+      swift: "{{ 'swift_proxy' in groups or 'swift_storage' in groups }}"
       manila: "{{ 'manila' in groups }}"
   run_once: true
 
@@ -118,6 +118,7 @@
     - { key: 'neutron', deployed: "{{ service_deployed.neutron }}" }
     - { key: 'cinder', deployed: "{{ service_deployed.cinder }}" }
     - { key: 'heat', deployed: "{{ service_deployed.heat }}" }
+    - { key: 'swift', deployed: "{{ service_deployed.swift }}" }
   when: item.deployed | bool
 
 - name: 检查服务 Policy 文件是否存在
@@ -157,6 +158,13 @@
     - service_deployed.heat | bool
     - heat_ui_install is defined
     - heat_ui_install.changed | default(false)
+
+- name: 重启 Apache 以加载 Swift 面板
+  systemd:
+    name: httpd
+    state: restarted
+  when: 
+    - service_deployed.swift | bool
 
 - name: Build enabled services list for display
   set_fact:

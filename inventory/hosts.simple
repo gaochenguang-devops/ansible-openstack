@@ -1,0 +1,105 @@
+# OpenStack 简单模式主机清单
+# 适用场景: 开发、测试环境（2-3 节点）
+# 特点: 服务分离，无高可用，配置简单
+
+# ==================== 基础设施层 ====================
+[mariadb]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+[rabbitmq]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+[memcached]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# ==================== OpenStack 服务层 ====================
+# 认证服务
+[keystone]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 镜像服务
+[glance]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 计算服务 - 控制节点
+[nova_controller]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 计算服务 - 计算节点
+[nova_compute]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 网络服务 - 控制节点
+[neutron_controller]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 网络服务 - 网络节点（简单模式通常在控制节点）
+[neutron_network]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 网络服务 - 计算节点
+[neutron_compute]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 块存储服务 - 控制节点
+[cinder_controller]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 块存储服务 - 存储节点
+[cinder_volume]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 编排服务
+[heat]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 仪表板
+[horizon]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 对象存储服务 - 代理节点
+[swift_proxy]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 对象存储服务 - 存储节点
+[swift_storage]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# ==================== 逻辑分组（仅用于批量操作）====================
+# 所有控制服务节点
+[control_nodes]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 所有计算节点
+[compute_nodes]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 所有存储节点
+[storage_nodes]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# 所有节点（用于基础配置）
+[all_nodes:children]
+control_nodes
+compute_nodes
+storage_nodes
+
+# ==================== 说明 ====================
+# 部署命令:
+#   ansible-playbook -i inventory/hosts.simple playbooks/deployment/site.yml
+#
+# 架构说明:
+#   - controller02: 所有控制服务 + 网络服务
+#   - compute01-02: 计算服务 + Neutron Agent
+#   - storage01: Cinder Volume
+#
+# 验证命令:
+#   source /root/admin-openrc
+#   openstack compute service list
+#   openstack network agent list
+#
+# 预期输出:
+#   nova-scheduler  controller02  enabled  up
+#   nova-conductor  controller02  enabled  up
+#   nova-compute    compute01     enabled  up
+#   nova-compute    compute02     enabled  up

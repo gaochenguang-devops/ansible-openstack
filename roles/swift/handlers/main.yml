@@ -1,0 +1,19 @@
+---
+# Swift 服务重启处理器
+
+- name: restart swift-proxy
+  systemd:
+    name: openstack-swift-proxy
+    state: restarted
+
+- name: restart swift-storage
+  systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - openstack-swift-account
+    - openstack-swift-account-replicator
+    - openstack-swift-container
+    - openstack-swift-container-replicator
+    - openstack-swift-object
+    - openstack-swift-object-replicator

@@ -1,15 +1,19 @@
 ---
 # 基础设施层部署 Playbook
 # 部署负载均衡、数据库、消息队列、缓存等基础服务
-# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-infrastructure.yml
+# 使用方法: 
+#   简单模式: ansible-playbook -i inventory/hosts.simple deploy-infrastructure.yml
+#   高可用模式: ansible-playbook -i inventory/hosts.ha deploy-infrastructure.yml
 
 - name: 配置基础环境
-  hosts: infrastructure
+  hosts: all_nodes
   gather_facts: yes
   tags: common
   roles:
     - common
 
+# ==================== 高可用组件（仅高可用模式）====================
+# 注意: 如果 inventory 中没有定义这些 group，Ansible 会自动跳过
 - name: 部署 HAProxy 负载均衡器
   hosts: haproxy
   gather_facts: yes
@@ -24,14 +28,15 @@
   roles:
     - keepalived
 
-- name: 部署 MariaDB 数据库集群
+# ==================== 基础设施组件（所有模式）====================
+- name: 部署 MariaDB 数据库
   hosts: mariadb
   gather_facts: yes
   tags: mariadb
   roles:
     - mariadb
 
-- name: 部署 RabbitMQ 消息队列集群
+- name: 部署 RabbitMQ 消息队列
   hosts: rabbitmq
   gather_facts: yes
   tags: rabbitmq
@@ -45,19 +50,28 @@
   roles:
     - memcached
 
-- name: 验证基础设施
-  hosts: haproxy[0]
+# ==================== 验证基础设施 ====================
+- name: 验证基础设施（高可用模式）
+  hosts: haproxy
   gather_facts: no
+  run_once: true
+  tags: verify
   tasks:
+    - name: 检查是否为高可用模式
+      set_fact:
+        is_ha_mode: "{{ 'haproxy' in groups and groups['haproxy'] | length > 0 }}"
+
     - name: 检查 VIP 状态
       shell: ip addr show {{ vip_interface }} | grep {{ vip_address }}
       register: vip_check
       changed_when: false
       failed_when: false
+      when: is_ha_mode and enable_ha | default(false)
 
     - name: 显示 VIP 状态
       debug:
         msg: "VIP {{ vip_address }} is {% if vip_check.rc == 0 %}UP{% else %}DOWN{% endif %}"
+      when: is_ha_mode and enable_ha | default(false) and vip_check is defined
 
     - name: 检查 HAProxy 状态
       uri:
@@ -67,7 +81,27 @@
         force_basic_auth: yes
       register: haproxy_stats
       failed_when: false
+      when: is_ha_mode and enable_ha | default(false)
 
     - name: 显示 HAProxy 状态
       debug:
         msg: "HAProxy is {% if haproxy_stats.status == 200 %}RUNNING{% else %}DOWN{% endif %}"
+      when: is_ha_mode and enable_ha | default(false) and haproxy_stats is defined
+
+- name: 验证基础设施（简单模式）
+  hosts: mariadb
+  gather_facts: no
+  run_once: true
+  tags: verify
+  tasks:
+    - name: 显示部署完成信息
+      debug:
+        msg:
+          - "=========================================="
+          - "✅ 基础设施层部署完成！"
+          - "=========================================="
+          - "部署模式: {{ '高可用模式' if enable_ha | default(false) else '简单模式' }}"
+          - "MariaDB: {{ groups['mariadb'] | join(', ') }}"
+          - "RabbitMQ: {{ groups['rabbitmq'] | join(', ') }}"
+          - "Memcached: {{ groups['memcached'] | join(', ') }}"
+          - "=========================================="

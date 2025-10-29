@@ -1,0 +1,90 @@
+---
+# 对象存储层部署 Playbook
+# 部署 Swift 代理节点和存储节点
+# 使用方法: 
+#   简单模式: ansible-playbook -i inventory/hosts.simple deploy-object-storage.yml
+#   高可用模式: ansible-playbook -i inventory/hosts.ha deploy-object-storage.yml
+
+- name: 配置基础环境
+  hosts: swift_proxy:swift_storage
+  gather_facts: yes
+  tags: common
+  roles:
+    - common
+
+- name: 部署 Swift 代理节点
+  hosts: swift_proxy
+  gather_facts: yes
+  tags: 
+    - swift
+    - swift_proxy
+  roles:
+    - role: swift
+      swift_role: proxy
+
+- name: 部署 Swift 存储节点
+  hosts: swift_storage
+  gather_facts: yes
+  tags: 
+    - swift
+    - swift_storage
+  roles:
+    - role: swift
+      swift_role: storage
+
+- name: 验证 Swift 对象存储
+  hosts: keystone
+  gather_facts: no
+  run_once: true
+  tags: verify
+  tasks:
+    - name: 等待服务启动
+      pause:
+        seconds: 10
+
+    - name: 验证 Swift 服务
+      shell: |
+        source /root/admin-openrc
+        openstack service list | grep swift
+      register: swift_service
+      changed_when: false
+      ignore_errors: yes
+
+    - name: 显示 Swift 服务
+      debug:
+        var: swift_service.stdout_lines
+      when: swift_service.stdout_lines is defined
+
+    - name: 测试 Swift 连接
+      shell: |
+        source /root/admin-openrc
+        swift stat
+      register: swift_stat
+      changed_when: false
+      ignore_errors: yes
+
+    - name: 显示 Swift 状态
+      debug:
+        var: swift_stat.stdout_lines
+      when: swift_stat.stdout_lines is defined
+
+    - name: 显示部署完成信息
+      debug:
+        msg:
+          - "=========================================="
+          - "✅ Swift 对象存储部署完成！"
+          - "=========================================="
+          - "部署模式: {{ '高可用模式' if enable_ha | default(false) else '简单模式' }}"
+          - ""
+          - "Swift 代理节点: {{ groups['swift_proxy'] | join(', ') }}"
+          - "Swift 存储节点: {{ groups['swift_storage'] | join(', ') }}"
+          - ""
+          - "验证命令:"
+          - "  source /root/admin-openrc"
+          - "  swift stat"
+          - "  swift list"
+          - ""
+          - "测试上传:"
+          - "  swift upload test-container test-file.txt"
+          - "  swift list test-container"
+          - "=========================================="

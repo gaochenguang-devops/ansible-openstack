@@ -56,6 +56,7 @@
     - '%'
   delegate_to: "{{ groups[mariadb_group][0] }}"
   run_once: true
+  no_log: true
 
 - name: Create Placement database user
   mysql_user:
@@ -72,3 +73,4 @@
     - '%'
   delegate_to: "{{ groups[mariadb_group][0] }}"
   run_once: true
+  no_log: true

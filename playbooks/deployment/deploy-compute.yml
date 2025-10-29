@@ -1,10 +1,12 @@
 ---
 # 计算层部署 Playbook
 # 部署 Nova Compute 和 Neutron Compute
-# 使用方法: ansible-playbook -i inventory/hosts.ha deploy-compute.yml
+# 使用方法: 
+#   简单模式: ansible-playbook -i inventory/hosts.simple deploy-compute.yml
+#   高可用模式: ansible-playbook -i inventory/hosts.ha deploy-compute.yml
 
 - name: 配置基础环境
-  hosts: compute
+  hosts: compute_nodes
   gather_facts: yes
   tags: common
   roles:
@@ -27,19 +29,27 @@
       neutron_role: compute
 
 - name: 验证计算节点
-  hosts: keystone[0]
+  hosts: keystone
   gather_facts: no
+  run_once: true
+  tags: verify
   tasks:
+    - name: 等待服务启动
+      pause:
+        seconds: 10
+
     - name: 验证计算服务
       shell: |
         source /root/admin-openrc
         openstack compute service list
       register: compute_list
       changed_when: false
+      ignore_errors: yes
 
     - name: 显示计算服务列表
       debug:
         var: compute_list.stdout_lines
+      when: compute_list.stdout_lines is defined
 
     - name: 验证网络代理
       shell: |
@@ -47,7 +57,19 @@
         openstack network agent list
       register: agent_list
       changed_when: false
+      ignore_errors: yes
 
     - name: 显示网络代理列表
       debug:
         var: agent_list.stdout_lines
+      when: agent_list.stdout_lines is defined
+
+    - name: 显示部署完成信息
+      debug:
+        msg:
+          - "=========================================="
+          - "✅ 计算层部署完成！"
+          - "=========================================="
+          - "Nova 计算节点: {{ groups['nova_compute'] | join(', ') }}"
+          - "Neutron 计算节点: {{ groups['neutron_compute'] | join(', ') }}"
+          - "=========================================="

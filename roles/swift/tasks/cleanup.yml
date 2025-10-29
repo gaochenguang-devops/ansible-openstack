@@ -1,0 +1,76 @@
+---
+# Swift 清理任务
+
+- name: 停止 Swift Proxy 服务
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - openstack-swift-proxy
+  when: swift_is_proxy | default(false)
+  ignore_errors: yes
+
+- name: 停止 Swift Storage 服务
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+  loop:
+    - openstack-swift-account
+    - openstack-swift-account-auditor
+    - openstack-swift-account-reaper
+    - openstack-swift-account-replicator
+    - openstack-swift-container
+    - openstack-swift-container-auditor
+    - openstack-swift-container-replicator
+    - openstack-swift-container-updater
+    - openstack-swift-object
+    - openstack-swift-object-auditor
+    - openstack-swift-object-replicator
+    - openstack-swift-object-updater
+    - rsyncd
+  when: swift_is_storage | default(false)
+  ignore_errors: yes
+
+- name: 卸载 Swift 软件包
+  yum:
+    name:
+      - openstack-swift-proxy
+      - openstack-swift-account
+      - openstack-swift-container
+      - openstack-swift-object
+      - python-swiftclient
+    state: absent
+  ignore_errors: yes
+
+- name: 卸载存储设备
+  mount:
+    path: "/srv/node/{{ item | basename }}"
+    state: absent
+  loop: "{{ swift_storage_devices | default([]) }}"
+  when: swift_is_storage | default(false)
+  ignore_errors: yes
+
+- name: 删除 Swift 配置文件
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/swift
+    - /var/cache/swift
+    - /srv/node
+    - /etc/rsyncd.conf
+  ignore_errors: yes
+
+- name: 删除 Swift 用户和服务
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service swift -f value -c ID | xargs -r -n1 openstack endpoint delete
+    openstack service delete swift 2>/dev/null || true
+    openstack user delete swift 2>/dev/null || true
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  when: 
+    - "'swift_proxy' in group_names"
+    - inventory_hostname == groups['swift_proxy'][0]
+  ignore_errors: yes

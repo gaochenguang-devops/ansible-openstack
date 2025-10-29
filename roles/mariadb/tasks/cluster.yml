@@ -35,10 +35,22 @@
 
 - name: 初始化 Galera 集群（第一个节点）
   block:
-    - name: 启动集群引导节点
-      command: galera_new_cluster
-      register: cluster_init
-      changed_when: cluster_init.rc == 0
+    - name: 检查 grastate.dat 文件
+      stat:
+        path: /var/lib/mysql/grastate.dat
+      register: grastate_file
+
+    - name: 清理旧的集群状态文件
+      file:
+        path: /var/lib/mysql/grastate.dat
+        state: absent
+      when: grastate_file.stat.exists
+
+    - name: 使用 mysqld_safe 启动引导节点
+      shell: |
+        nohup mysqld_safe --wsrep-new-cluster > /var/log/mariadb/bootstrap.log 2>&1 &
+        sleep 10
+      when: cluster_init.failed | default(false)
 
     - name: 等待集群初始化完成
       wait_for:
@@ -61,7 +73,7 @@
 
 - name: 等待第一个节点完成初始化
   pause:
-    seconds: 10
+    seconds: 15
   when: inventory_hostname != groups['mariadb'][0]
 
 - name: 启动其他节点加入集群
@@ -79,8 +91,15 @@
     timeout: 120
   when: inventory_hostname != groups['mariadb'][0]
 
+- name: 等待数据同步完成
+  pause:
+    seconds: 10
+  when: inventory_hostname != groups['mariadb'][0]
+
 - name: 检查集群状态
-  shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_%';" | grep -E "wsrep_cluster_size|wsrep_cluster_status|wsrep_local_state_comment"
+  shell: |
+    mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_%';" 2>/dev/null | grep -E "wsrep_cluster_size|wsrep_cluster_status|wsrep_local_state_comment" || \
+    mysql -u root -e "SHOW STATUS LIKE 'wsrep_%';" 2>/dev/null | grep -E "wsrep_cluster_size|wsrep_cluster_status|wsrep_local_state_comment"
   register: cluster_status
   changed_when: false
   failed_when: false
@@ -90,10 +109,15 @@
     var: cluster_status.stdout_lines
 
 - name: 验证集群节点数量
-  shell: mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_cluster_size';" | grep wsrep_cluster_size | awk '{print $2}'
+  shell: |
+    mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_cluster_size';" 2>/dev/null | grep wsrep_cluster_size | awk '{print $2}' || \
+    mysql -u root -e "SHOW STATUS LIKE 'wsrep_cluster_size';" 2>/dev/null | grep wsrep_cluster_size | awk '{print $2}'
   register: cluster_size
   changed_when: false
-  failed_when: cluster_size.stdout|int != groups['mariadb']|length
+  failed_when: cluster_size.stdout == "" or cluster_size.stdout|int != groups['mariadb']|length
+  retries: 5
+  delay: 5
+  until: cluster_size.stdout != "" and cluster_size.stdout|int == groups['mariadb']|length
 
 - name: 创建 HAProxy 监控用户
   mysql_user:

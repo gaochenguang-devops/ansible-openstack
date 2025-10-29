@@ -1,29 +1,31 @@
 ---
-# Cinder 部署入口 - 根据 cinder_role 选择部署模式
-# 支持 All-in-One 模式（控制节点和存储节点在同一台机器）
+# Cinder 部署入口
+# 支持手动设置节点角色或自动检测
 
 - name: Determine MariaDB host group
   set_fact:
-    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'cinder_controller' }}"
   run_once: true
 
 - name: Create Cinder database and user
   include_tasks: database.yml
   when: 
-    - "'controller' in group_names or 'cinder_controller' in group_names"
-    - inventory_hostname == groups['controller'][0] or inventory_hostname == groups['cinder_controller'][0]
+    - "'cinder_controller' in group_names"
+    - inventory_hostname == groups['cinder_controller'][0]
 
-- name: 自动检测节点角色（兼容简单模式和高可用模式）
+# 手动设置节点角色（优先级高于自动检测）
+- name: 设置节点角色（手动模式）
   set_fact:
-    cinder_is_controller: "{{ 'controller' in group_names or 'cinder_controller' in group_names }}"
-    cinder_is_volume: "{{ 'storage' in group_names or 'cinder_volume' in group_names }}"
-  when: cinder_role is not defined
-
-- name: 手动指定角色模式
-  set_fact:
-    cinder_is_controller: "{{ cinder_role == 'controller' or cinder_role == 'all' }}"
-    cinder_is_volume: "{{ cinder_role == 'volume' or cinder_role == 'all' }}"
+    cinder_is_controller: "{{ cinder_role == 'controller' }}"
+    cinder_is_volume: "{{ cinder_role == 'volume' }}"
   when: cinder_role is defined
+
+# 自动检测节点角色（当未手动指定时）
+- name: 自动检测节点角色
+  set_fact:
+    cinder_is_controller: "{{ 'cinder_controller' in group_names }}"
+    cinder_is_volume: "{{ 'cinder_volume' in group_names }}"
+  when: cinder_role is not defined
 
 - name: 加载版本特定配置
   include_vars: "versions/{{ openstack_release }}.yml"
@@ -40,10 +42,9 @@
       - "Cinder 部署配置"
       - "=========================================="
       - "OpenStack 版本: {{ openstack_release }}"
-      - "部署模式:"
+      - "节点角色:"
       - "  控制节点: {{ cinder_is_controller }}"
       - "  存储节点: {{ cinder_is_volume }}"
-      - "  All-in-One: {{ cinder_is_controller and cinder_is_volume }}"
       - "=========================================="
 
 - name: 部署 Cinder 控制节点
@@ -60,7 +61,7 @@
       - "=========================================="
       - "✅ Cinder 块存储服务部署完成！"
       - "=========================================="
-      - "部署模式:"
+      - "当前节点: {{ inventory_hostname }}"
       - "  控制节点: {{ cinder_is_controller }}"
       - "  存储节点: {{ cinder_is_volume }}"
       - ""

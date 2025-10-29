@@ -1,6 +1,6 @@
 ---
-# Neutron 部署入口 - 根据 neutron_role 选择部署模式
-# 支持 All-in-One 模式（控制节点和计算节点在同一台机器）
+# Neutron 部署入口
+# 支持手动设置节点角色或自动检测
 
 - name: Determine MariaDB host group
   set_fact:
@@ -9,26 +9,23 @@
 
 - name: Create Neutron database and user
   include_tasks: database.yml
-  when: 
-    - "'controller' in group_names or 'neutron_controller' in group_names"
-    - inventory_hostname == groups['controller'][0] or inventory_hostname == groups['neutron_controller'][0]
+  when: inventory_hostname == groups['neutron_controller'][0]
 
-- name: 自动检测节点角色（兼容简单模式和高可用模式）
+# 手动设置节点角色（优先级高于自动检测）
+- name: 设置节点角色（手动模式）
   set_fact:
-    neutron_is_controller: "{{ 'controller' in group_names or 'neutron_controller' in group_names }}"
-    neutron_is_compute: "{{ 'compute' in group_names or 'neutron_compute' in group_names }}"
-    # 网络节点检测逻辑：
-    # - 简单模式：controller 组的节点默认包含网络功能
-    # - 高可用模式：只有在 neutron_network 或 network 组中的节点才是网络节点
-    neutron_is_network: "{{ ('neutron_network' in group_names) or ('network' in group_names) or ('controller' in group_names and 'neutron_controller' not in group_names) }}"
-  when: neutron_role is not defined
-
-- name: 手动指定角色模式
-  set_fact:
-    neutron_is_controller: "{{ neutron_role == 'controller' or neutron_role == 'all' }}"
-    neutron_is_compute: "{{ neutron_role == 'compute' or neutron_role == 'all' }}"
-    neutron_is_network: "{{ neutron_role == 'controller' or neutron_role == 'all' or neutron_role == 'network' }}"  # 控制节点和 All-in-One 都包含网络节点
+    neutron_is_controller: "{{ neutron_role == 'controller' }}"
+    neutron_is_network: "{{ neutron_role == 'network' }}"
+    neutron_is_compute: "{{ neutron_role == 'compute' }}"
   when: neutron_role is defined
+
+# 自动检测节点角色（当未手动指定时）
+- name: 自动检测节点角色
+  set_fact:
+    neutron_is_controller: "{{ 'neutron_controller' in group_names }}"
+    neutron_is_compute: "{{ 'neutron_compute' in group_names }}"
+    neutron_is_network: "{{ 'neutron_network' in group_names }}"
+  when: neutron_role is not defined
 
 - name: 加载版本特定配置
   include_vars: "versions/{{ openstack_release }}.yml"

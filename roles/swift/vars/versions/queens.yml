@@ -1,0 +1,5 @@
+---
+# Swift Queens 版本配置
+
+swift_version: "queens"
+swift_api_version: "v1"

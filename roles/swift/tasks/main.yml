@@ -1,0 +1,34 @@
+---
+# Swift 部署入口
+
+- name: 设置节点角色（手动模式）
+  set_fact:
+    swift_is_proxy: "{{ swift_role == 'proxy' }}"
+    swift_is_storage: "{{ swift_role == 'storage' }}"
+  when: swift_role is defined
+
+- name: 自动检测节点角色
+  set_fact:
+    swift_is_proxy: "{{ 'swift_proxy' in group_names }}"
+    swift_is_storage: "{{ 'swift_storage' in group_names }}"
+  when: swift_role is not defined
+
+- name: 加载版本特定配置
+  include_vars: "versions/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 加载版本特定软件包
+  include_vars: "packages/{{ openstack_release }}.yml"
+  failed_when: false
+
+- name: 部署 Swift 代理节点
+  include_tasks: proxy.yml
+  when: swift_is_proxy | bool
+
+- name: 部署 Swift 存储节点
+  include_tasks: storage.yml
+  when: swift_is_storage | bool
+
+- name: 构建 Swift Rings
+  include_tasks: rings.yml
+  when: swift_is_proxy | bool or swift_is_storage | bool

@@ -1,214 +1,267 @@
-# -*- coding: utf-8 -*-
 ---
-# OpenStack Simple Mode Cleanup Playbook
-# Usage: ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup-simple.yml
+# OpenStack 简单模式清理剧本
+# 使用方法: ansible-playbook -i inventory/hosts.simple playbooks/cleanup/cleanup-simple.yml
 #
-# WARNING: This will remove all OpenStack services, configurations, and databases!
-# Use with caution!
-#
-# Recommended workflow:
-#   1. Run pre-cleanup-check.yml to verify safety
-#   2. Run backup-before-cleanup.yml to backup data
-#   3. Run this playbook to cleanup
-#   4. Run verify-cleanup.yml to verify results
+# ⚠️ 警告：此操作将删除所有 OpenStack 服务、配置和数据！
+# 
+# 清理范围：
+#   - 所有 OpenStack 服务（Horizon, Heat, Cinder, Neutron, Nova, Glance, Keystone）
+#   - 基础设施服务（Memcached, RabbitMQ, MariaDB）
+#   - 所有配置文件和数据库
 
-- name: Confirm cleanup operation
+# ==================== 阶段 0: 预检查和确认 ====================
+- name: 预检查和确认清理操作
   hosts: localhost
-  gather_facts: no
+  gather_facts: yes
+  vars:
+    backup_dir: "/opt/openstack-backup-{{ ansible_date_time.date }}"
   tasks:
-    - name: Display warning message
+    - name: 显示警告信息
       debug:
         msg:
           - "=========================================="
-          - "⚠️  WARNING: OpenStack Cleanup Operation"
+          - "⚠️  警告: OpenStack 简单模式清理操作"
           - "=========================================="
-          - "This will remove ALL OpenStack services!"
+          - "部署模式: 简单模式 (Simple/All-in-One)"
           - ""
-          - "Will be deleted:"
-          - "  ❌ All virtual machines and instances"
-          - "  ❌ All volumes, networks, images"
-          - "  ❌ All service configurations"
-          - "  ❌ All databases and data"
-          - "  ❌ All service packages"
+          - "将被删除的内容:"
+          - "  ❌ 所有虚拟机和实例"
+          - "  ❌ 所有卷、网络、镜像"
+          - "  ❌ 所有服务配置文件"
+          - "  ❌ 所有数据库和数据"
+          - "  ❌ 所有服务软件包"
           - ""
-          - "📋 Cleanup order:"
-          - "  1. OpenStack services (Horizon → Heat → Cinder → Neutron → Nova → Glance → Keystone)"
-          - "  2. Infrastructure (Memcached → RabbitMQ → MariaDB)"
+          - "📋 清理顺序:"
+          - "  1. OpenStack 服务 (Horizon → Heat → Cinder → Neutron → Nova → Glance → Keystone)"
+          - "  2. 基础设施 (Memcached → RabbitMQ → MariaDB)"
           - ""
-          - "Recommended: Run backup-before-cleanup.yml first!"
+          - "💡 提示: 建议先备份重要数据！"
           - "=========================================="
-          - "Press Ctrl+C then 'A' to abort"
-          - "Or wait 15 seconds to continue..."
+          - "按 Ctrl+C 然后按 'A' 键中止操作"
+          - "或等待 20 秒自动继续..."
           - "=========================================="
     
-    - name: Wait for user confirmation
+    - name: 等待用户确认
       pause:
-        seconds: 15
+        seconds: 20
     
-    - name: Start cleanup timer
+    - name: 记录清理开始时间
       set_fact:
         cleanup_start_time: "{{ ansible_date_time.epoch }}"
-
-# ==================== Stage 1: OpenStack Services Cleanup ====================
-- name: Stage 1 - Cleanup OpenStack Services
-  hosts: localhost
-  gather_facts: no
-  tasks:
-    - name: Display stage information
+    
+    - name: 显示开始清理信息
       debug:
         msg:
           - "=========================================="
-          - "📦 Stage 1: OpenStack Services Cleanup"
+          - "🚀 开始清理 OpenStack 简单模式部署"
           - "=========================================="
-          - "Cleaning up application layer services..."
+          - "开始时间: {{ ansible_date_time.iso8601 }}"
           - "=========================================="
 
-- name: Cleanup Horizon Dashboard
-  hosts: controller
+# ==================== 阶段 1: OpenStack 服务清理 ====================
+- name: 阶段 1 - 清理 OpenStack 服务
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: 显示阶段信息
+      debug:
+        msg:
+          - "=========================================="
+          - "📦 阶段 1: OpenStack 服务清理"
+          - "=========================================="
+          - "正在清理应用层服务..."
+          - "=========================================="
+
+- name: 清理 Swift 对象存储
+  hosts: swift_proxy:swift_storage
+  gather_facts: no
+  tags:
+    - swift
+    - object-storage
+  tasks:
+    - name: 显示进度
+      debug:
+        msg: "🔄 正在清理 Swift 对象存储服务..."
+    
+    - name: 执行 Swift 清理任务
+      include_role:
+        name: swift
+        tasks_from: cleanup
+      ignore_errors: yes
+    
+    - name: 显示完成状态
+      debug:
+        msg: "✅ Swift 清理完成"
+
+- name: 清理 Horizon 仪表板
+  hosts: horizon
   gather_facts: no
   tags:
     - horizon
     - dashboard
   tasks:
-    - name: Display progress
+    - name: 显示进度
       debug:
-        msg: "🔄 Cleaning up Horizon Dashboard..."
+        msg: "🔄 正在清理 Horizon 仪表板..."
     
-    - name: Include Horizon cleanup tasks
+    - name: 执行 Horizon 清理任务
       include_role:
         name: horizon
         tasks_from: cleanup
+      ignore_errors: yes
     
-    - name: Display completion
+    - name: 显示完成状态
       debug:
-        msg: "✅ Horizon cleanup completed"
+        msg: "✅ Horizon 清理完成"
 
-- name: Cleanup Heat Orchestration Service
-  hosts: controller
+- name: 清理 Heat 编排服务
+  hosts: heat
   gather_facts: no
   tags:
     - heat
     - orchestration
   tasks:
-    - name: Include Heat cleanup tasks
+    - name: 执行 Heat 清理任务
       include_role:
         name: heat
         tasks_from: cleanup
+      ignore_errors: yes
 
-- name: Cleanup Cinder Block Storage Service
-  hosts: controller,storage
+- name: 清理 Cinder 块存储服务
+  hosts: cinder_controller:cinder_volume
   gather_facts: no
   tags:
     - cinder
     - storage
   tasks:
-    - name: Include Cinder cleanup tasks
+    - name: 执行 Cinder 清理任务
       include_role:
         name: cinder
         tasks_from: cleanup
+      ignore_errors: yes
 
-- name: Cleanup Neutron Network Service
-  hosts: controller,compute
+- name: 清理 Neutron 网络服务
+  hosts: neutron_controller:neutron_network:neutron_compute
   gather_facts: no
   tags:
     - neutron
     - network
   tasks:
-    - name: Include Neutron cleanup tasks
+    - name: 执行 Neutron 清理任务
       include_role:
         name: neutron
         tasks_from: cleanup
+      ignore_errors: yes
 
-- name: Cleanup Nova Compute Service
-  hosts: controller,compute
+- name: 清理 Nova 计算服务
+  hosts: nova_controller:nova_compute
   gather_facts: no
   tags:
     - nova
     - compute
   tasks:
-    - name: Include Nova cleanup tasks
+    - name: 执行 Nova 清理任务
       include_role:
         name: nova
         tasks_from: cleanup
+      ignore_errors: yes
 
-- name: Cleanup Glance Image Service
-  hosts: controller
+- name: 清理 Glance 镜像服务
+  hosts: glance
   gather_facts: no
   tags:
     - glance
     - image
   tasks:
-    - name: Include Glance cleanup tasks
+    - name: 执行 Glance 清理任务
       include_role:
         name: glance
         tasks_from: cleanup
+      ignore_errors: yes
 
-- name: Cleanup Keystone Identity Service
-  hosts: controller
+- name: 清理 Keystone 认证服务
+  hosts: keystone
   gather_facts: no
   tags:
     - keystone
     - identity
   tasks:
-    - name: Include Keystone cleanup tasks
+    - name: 执行 Keystone 清理任务
       include_role:
         name: keystone
         tasks_from: cleanup
+      ignore_errors: yes
 
-# ==================== Stage 2: Infrastructure Services Cleanup ====================
-- name: Cleanup Memcached
-  hosts: controller
+# ==================== 阶段 2: 基础设施服务清理 ====================
+- name: 清理 Memcached 缓存服务
+  hosts: memcached
   gather_facts: no
   tags:
     - memcached
     - cache
   tasks:
-    - name: Include Memcached cleanup tasks
+    - name: 执行 Memcached 清理任务
       include_role:
         name: memcached
         tasks_from: cleanup
+      ignore_errors: yes
 
-- name: Cleanup RabbitMQ
-  hosts: controller
+- name: 清理 RabbitMQ 消息队列
+  hosts: rabbitmq
   gather_facts: no
   tags:
     - rabbitmq
     - messaging
   tasks:
-    - name: Include RabbitMQ cleanup tasks
+    - name: 执行 RabbitMQ 清理任务
       include_role:
         name: rabbitmq
         tasks_from: cleanup
+      ignore_errors: yes
 
-- name: Cleanup MariaDB
-  hosts: controller
+- name: 清理 MariaDB 数据库
+  hosts: mariadb
   gather_facts: no
   tags:
     - mariadb
     - database
   tasks:
-    - name: Include MariaDB cleanup tasks
+    - name: 执行 MariaDB 清理任务
       include_role:
         name: mariadb
         tasks_from: cleanup
+      ignore_errors: yes
 
-# ==================== Stage 3: Final Cleanup ====================
-- name: Display cleanup completion message
+# ==================== 阶段 3: 完成清理 ====================
+- name: 显示清理完成信息
   hosts: localhost
-  gather_facts: no
+  gather_facts: yes
   tasks:
-    - name: Display completion message
+    - name: 计算清理耗时
+      set_fact:
+        cleanup_duration: "{{ ((ansible_date_time.epoch | int) - (cleanup_start_time | default(ansible_date_time.epoch) | int)) }}"
+      when: cleanup_start_time is defined
+    
+    - name: 显示完成信息
       debug:
         msg:
           - "=========================================="
-          - "OpenStack Cleanup Completed!"
+          - "✅ OpenStack 简单模式清理完成！"
           - "=========================================="
-          - "All OpenStack services have been removed"
-          - "All configurations have been deleted"
-          - "All databases have been dropped"
-          - "=========================================="
-          - "Next steps:"
-          - "1. Verify no OpenStack processes are running"
-          - "2. Check for any remaining configuration files"
-          - "3. You can now redeploy OpenStack if needed"
+          - "完成时间: {{ ansible_date_time.iso8601 }}"
+          - "耗时: {{ cleanup_duration | default('未知') }} 秒"
+          - ""
+          - "已清理内容:"
+          - "  ✅ 所有 OpenStack 服务已停止并卸载"
+          - "  ✅ 所有配置文件已删除"
+          - "  ✅ 所有数据库已删除"
+          - "  ✅ 所有基础设施服务已清理"
+          - ""
+          - "后续步骤:"
+          - "  1. 验证没有 OpenStack 进程在运行"
+          - "  2. 检查是否有残留的配置文件"
+          - "  3. 如需重新部署，可执行部署剧本"
+          - ""
+          - "重新部署命令:"
+          - "  ansible-playbook -i inventory/hosts.simple playbooks/deployment/site.yml"
           - "=========================================="

@@ -1,0 +1,17 @@
+---
+# Swift Rocky 版本软件包
+
+swift_proxy_packages:
+  - openstack-swift-proxy
+  - python-swiftclient
+  - python-keystoneclient
+  - python-keystonemiddleware
+  - memcached
+  - python-memcached
+
+swift_storage_packages:
+  - openstack-swift-account
+  - openstack-swift-container
+  - openstack-swift-object
+  - xfsprogs
+  - rsync
