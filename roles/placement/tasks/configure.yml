@@ -1,0 +1,27 @@
+---
+# Configure Placement service
+
+- name: Configure Placement
+  template:
+    src: placement.conf.j2
+    dest: /etc/placement/placement.conf
+    owner: root
+    group: placement
+    mode: '0640'
+  notify: restart httpd
+
+- name: Configure httpd to listen on management IP
+  lineinfile:
+    path: /etc/httpd/conf/httpd.conf
+    regexp: '^Listen '
+    line: "Listen {{ ansible_host }}:80"
+  notify: restart httpd
+
+- name: Configure Placement API in httpd
+  template:
+    src: 00-placement-api.conf.j2
+    dest: /etc/httpd/conf.d/00-placement-api.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart httpd

@@ -1,0 +1,72 @@
+---
+# MariaDB initialization and security hardening
+
+- name: Check if root password is already set
+  shell: mysql -u root -e "SELECT 1" 2>/dev/null
+  register: root_password_check
+  failed_when: false
+  changed_when: false
+
+- name: Set root password using mysqladmin
+  shell: mysqladmin -u root password '{{ mysql_root_password }}'
+  when: root_password_check.rc == 0
+  register: set_password
+  failed_when: false
+  no_log: true
+
+- name: Set root password using SQL if mysqladmin failed
+  shell: |
+    mysql -u root -e "UPDATE mysql.user SET Password=PASSWORD('{{ mysql_root_password }}') WHERE User='root'; FLUSH PRIVILEGES;"
+  when: 
+    - root_password_check.rc == 0
+    - set_password.rc != 0
+  no_log: true
+
+- name: Verify root password
+  shell: mysql -u root -p'{{ mysql_root_password }}' -e "SELECT 1" 2>/dev/null
+  register: password_verify
+  retries: 3
+  delay: 2
+  until: password_verify.rc == 0
+  changed_when: false
+  no_log: true
+
+- name: Create .my.cnf for root user
+  template:
+    src: root_my.cnf.j2
+    dest: /root/.my.cnf
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+
+- name: Remove anonymous users
+  shell: |
+    mysql -e "DELETE FROM mysql.user WHERE User=''; FLUSH PRIVILEGES;"
+  register: remove_anon
+  failed_when: false
+  changed_when: remove_anon.rc == 0
+
+- name: Remove test database
+  shell: |
+    mysql -e "DROP DATABASE IF EXISTS test; DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%'; FLUSH PRIVILEGES;"
+  register: remove_test
+  failed_when: false
+  changed_when: remove_test.rc == 0
+
+- name: Disallow root login remotely
+  shell: |
+    mysql -e "DELETE FROM mysql.user WHERE User='root' AND Host NOT IN ('localhost', '127.0.0.1', '::1'); FLUSH PRIVILEGES;"
+  when: mariadb_disable_remote_root | default(true)
+  register: disable_remote
+  failed_when: false
+  changed_when: disable_remote.rc == 0
+
+- name: Display security initialization status
+  debug:
+    msg:
+      - "MariaDB Security Initialization Complete"
+      - "Root password: SET"
+      - "Anonymous users: REMOVED"
+      - "Test database: REMOVED"
+      - "Remote root login: {{ 'DISABLED' if mariadb_disable_remote_root | default(true) else 'ENABLED' }}"

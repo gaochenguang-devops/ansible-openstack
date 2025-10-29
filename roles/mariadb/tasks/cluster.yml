@@ -1,166 +1,90 @@
 ---
-# MariaDB Galera 集群部署
+# MariaDB Galera cluster deployment
 
-- name: 安装 MariaDB Galera 集群包
-  yum:
-    name:
-      - mariadb
-      - mariadb-server
-      - mariadb-server-galera
-      - galera
-      - rsync
-      - python2-PyMySQL
-    state: present
-
-- name: 配置 MariaDB 基础配置
-  template:
-    src: openstack.cnf.j2
-    dest: /etc/my.cnf.d/openstack.cnf
-    owner: root
-    group: root
-    mode: '0644'
-
-- name: 配置 Galera 集群
-  template:
-    src: galera.cnf.j2
-    dest: /etc/my.cnf.d/galera.cnf
-    owner: root
-    group: root
-    mode: '0644'
-
-- name: 停止所有节点的 MariaDB 服务
+- name: Stop MariaDB on all nodes before cluster init
   systemd:
     name: mariadb
     state: stopped
 
-- name: 初始化 Galera 集群（第一个节点）
+# Bootstrap first node
+- name: Bootstrap Galera cluster on first node
   block:
-    - name: 检查 grastate.dat 文件
-      stat:
-        path: /var/lib/mysql/grastate.dat
-      register: grastate_file
-
-    - name: 清理旧的集群状态文件
+    - name: Clean old cluster state file
       file:
         path: /var/lib/mysql/grastate.dat
         state: absent
-      when: grastate_file.stat.exists
 
-    - name: 确保日志目录存在
-      file:
-        path: /var/log/mariadb
-        state: directory
-        owner: mysql
-        group: mysql
-        mode: '0755'
-
-    - name: 尝试使用 galera_new_cluster 启动引导节点
-      shell: galera_new_cluster
-      register: cluster_init
+    - name: Bootstrap cluster with galera_new_cluster
+      command: galera_new_cluster
+      register: bootstrap_result
       failed_when: false
-      changed_when: cluster_init.rc == 0
 
-    - name: 使用 systemd 启动引导节点（如果 galera_new_cluster 失败）
+    - name: Bootstrap cluster with systemd if previous failed
       systemd:
         name: mariadb
         state: started
-      when: cluster_init.rc != 0
-      register: systemd_start
-      failed_when: false
+        enabled: yes
+      environment:
+        MYSQLD_OPTS: "--wsrep-new-cluster"
+      when: bootstrap_result.rc != 0
 
-    - name: 使用 mysqld_safe 启动引导节点（最后的尝试）
-      shell: |
-        nohup mysqld_safe --wsrep-new-cluster > /var/log/mariadb/bootstrap.log 2>&1 &
-        sleep 10
-      when: 
-        - cluster_init.rc != 0
-        - systemd_start.failed | default(false)
-
-    - name: 等待集群初始化完成
+    - name: Wait for MySQL port
       wait_for:
-        host: "{{ ansible_host }}"
         port: 3306
-        delay: 5
-        timeout: 120
-        state: started
-
-    - name: 等待 Galera 集群端口
-      wait_for:
         host: "{{ ansible_host }}"
-        port: 4567
-        delay: 5
+        delay: 3
         timeout: 60
-        state: started
 
-    - name: 验证集群已启动
-      shell: mysql -e "SHOW STATUS LIKE 'wsrep_ready';" | grep ON
+    - name: Wait for Galera port
+      wait_for:
+        port: 4567
+        host: "{{ ansible_host }}"
+        delay: 3
+        timeout: 60
+
+    - name: Verify cluster is ready
+      shell: mysql -e "SHOW STATUS LIKE 'wsrep_ready';" 2>/dev/null | grep -q ON
       retries: 5
       delay: 3
-      until: wsrep_ready.rc == 0
-      register: wsrep_ready
+      register: cluster_ready
+      until: cluster_ready.rc == 0
       changed_when: false
 
-    - name: MariaDB 安全加固（第一个节点）
-      include_tasks: secure.yml
+    - name: Initialize database security on first node
+      include_tasks: init.yml
 
   when: inventory_hostname == groups['mariadb'][0]
 
-- name: 等待第一个节点完成初始化
+# Join other nodes
+- name: Wait for first node to complete
   pause:
     seconds: 15
   when: inventory_hostname != groups['mariadb'][0]
 
-- name: 启动其他节点加入集群
+- name: Start MariaDB on other nodes
   systemd:
     name: mariadb
     state: started
     enabled: yes
   when: inventory_hostname != groups['mariadb'][0]
 
-- name: 等待其他节点加入集群
+- name: Wait for other nodes to join
   wait_for:
-    host: "{{ ansible_host }}"
     port: 3306
-    delay: 5
+    host: "{{ ansible_host }}"
+    delay: 3
     timeout: 120
   when: inventory_hostname != groups['mariadb'][0]
 
-- name: 等待数据同步完成
-  pause:
-    seconds: 10
+- name: Create .my.cnf on other nodes
+  template:
+    src: root_my.cnf.j2
+    dest: /root/.my.cnf
+    owner: root
+    group: root
+    mode: '0600'
   when: inventory_hostname != groups['mariadb'][0]
+  no_log: true
 
-- name: 检查集群状态
-  shell: |
-    mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_%';" 2>/dev/null | grep -E "wsrep_cluster_size|wsrep_cluster_status|wsrep_local_state_comment" || \
-    mysql -u root -e "SHOW STATUS LIKE 'wsrep_%';" 2>/dev/null | grep -E "wsrep_cluster_size|wsrep_cluster_status|wsrep_local_state_comment"
-  register: cluster_status
-  changed_when: false
-  failed_when: false
-
-- name: 显示集群状态
-  debug:
-    var: cluster_status.stdout_lines
-
-- name: 验证集群节点数量
-  shell: |
-    mysql -u root -p{{ mysql_root_password }} -e "SHOW STATUS LIKE 'wsrep_cluster_size';" 2>/dev/null | grep wsrep_cluster_size | awk '{print $2}' || \
-    mysql -u root -e "SHOW STATUS LIKE 'wsrep_cluster_size';" 2>/dev/null | grep wsrep_cluster_size | awk '{print $2}'
-  register: cluster_size
-  changed_when: false
-  failed_when: cluster_size.stdout == "" or cluster_size.stdout|int != groups['mariadb']|length
-  retries: 5
-  delay: 5
-  until: cluster_size.stdout != "" and cluster_size.stdout|int == groups['mariadb']|length
-
-- name: 创建 HAProxy 监控用户
-  mysql_user:
-    name: haproxy
-    password: ''
-    host: '%'
-    priv: '*.*:USAGE'
-    login_user: root
-    login_password: "{{ mysql_root_password }}"
-    login_unix_socket: /var/lib/mysql/mysql.sock
-    state: present
-  when: inventory_hostname == groups['mariadb'][0]
+- name: Verify cluster status
+  include_tasks: verify.yml

@@ -10,10 +10,6 @@ WEBROOT = '/dashboard/'
 LOCAL_PATH = '/tmp'
 SECRET_KEY='{{ horizon_secret_key }}'
 
-# Enable dashboards based on deployed services
-HORIZON_CONFIG['dashboards'] = ('project', 'admin', 'settings',)
-HORIZON_CONFIG['default_dashboard'] = 'project'
-
 # Swift Object Store Panel
 {% if service_deployed.swift | default(false) %}
 HORIZON_CONFIG["swift"] = True
@@ -41,6 +37,14 @@ OPENSTACK_HOST = "{{ api_endpoint }}"
 OPENSTACK_KEYSTONE_URL = "http://%s:5000/v3" % OPENSTACK_HOST
 OPENSTACK_KEYSTONE_DEFAULT_ROLE = "user"
 
+# Enable token scoping to project
+OPENSTACK_TOKEN_HASH_ENABLED = True
+OPENSTACK_TOKEN_HASH_ALGORITHM = 'md5'
+
+# API client configuration - ensure proper authentication
+OPENSTACK_SSL_NO_VERIFY = True
+OPENSTACK_SSL_CACERT = None
+
 OPENSTACK_KEYSTONE_BACKEND = {
     'name': 'native',
     'can_edit_user': True,
@@ -57,9 +61,35 @@ OPENSTACK_HYPERVISOR_FEATURES = {
     'enable_quotas': True
 }
 
-# Image upload configuration - Enable all upload methods
+# Image upload configuration
+# Two modes available:
+# - 'direct': Browser uploads directly to Glance (faster, requires CORS config in Glance)
+# - 'legacy': Upload through Horizon proxy (slower, no CORS needed)
+# See FIX_CORS_ERROR.md for details
 HORIZON_IMAGES_UPLOAD_MODE = 'direct'
-HORIZON_IMAGES_ALLOW_UPLOAD = True
+
+# If you encounter CORS errors, either:
+# 1. Configure Glance CORS (see roles/glance/defaults/main.yml)
+# 2. Or switch to legacy mode: HORIZON_IMAGES_UPLOAD_MODE = 'legacy'
+
+# Create image defaults - do not force visibility to allow proper ownership
+CREATE_IMAGE_DEFAULTS = {
+    'image_visibility': "shared",
+}
+
+# Launch instance defaults
+LAUNCH_INSTANCE_DEFAULTS = {
+    'config_drive': False,
+    'enable_scheduler_hints': True,
+    'disable_image': False,
+    'disable_instance_snapshot': False,
+    'disable_volume': False,
+    'disable_volume_snapshot': False,
+    'create_volume': False,
+}
+
+# Enforce password check
+ENFORCE_PASSWORD_CHECK = False
 
 # Image format configuration
 OPENSTACK_IMAGE_BACKEND = {
@@ -80,6 +110,23 @@ OPENSTACK_IMAGE_BACKEND = {
     ]
 }
 
+# OpenStack image formats for REST API
+OPENSTACK_IMAGE_FORMATS = [
+    ('', _('Select format')),
+    ('aki', _('AKI - Amazon Kernel Image')),
+    ('ami', _('AMI - Amazon Machine Image')),
+    ('ari', _('ARI - Amazon Ramdisk Image')),
+    ('docker', _('Docker')),
+    ('iso', _('ISO - Optical Disk Image')),
+    ('ova', _('OVA - Open Virtual Appliance')),
+    ('qcow2', _('QCOW2 - QEMU Emulator')),
+    ('raw', _('Raw')),
+    ('vdi', _('VDI - Virtual Disk Image')),
+    ('vhd', _('VHD - Virtual Hard Disk')),
+    ('vhdx', _('VHDX - Large Virtual Hard Disk')),
+    ('vmdk', _('VMDK - Virtual Machine Disk')),
+]
+
 # Image custom properties
 IMAGE_CUSTOM_PROPERTY_TITLES = {
     "architecture": _("Architecture"),
@@ -90,15 +137,28 @@ IMAGE_CUSTOM_PROPERTY_TITLES = {
     "image_type": _("Image Type"),
 }
 
-# File upload size limits (5GB)
-FILE_UPLOAD_MAX_MEMORY_SIZE = 5368709120
-DATA_UPLOAD_MAX_MEMORY_SIZE = 5368709120
+# Reserved custom properties (empty for default)
+IMAGE_RESERVED_CUSTOM_PROPERTIES = []
 
-# Allow temporary file upload
-FILE_UPLOAD_TEMP_DIR = '/tmp'
+# File upload size limits (10GB for large images)
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10737418240
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10737418240
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+
+# Allow temporary file upload to disk
+FILE_UPLOAD_TEMP_DIR = '/var/tmp/horizon-uploads'
+
+# File upload handlers - Use temporary file handler for large files
+# TemporaryFileUploadHandler writes large files to disk instead of memory
 FILE_UPLOAD_HANDLERS = [
     'django.core.files.uploadhandler.TemporaryFileUploadHandler',
 ]
+
+# HTTP request timeout (increase for large uploads)
+REQUEST_TIMEOUT = 3600
+
+# Maximum upload size per chunk (100MB)
+HORIZON_IMAGE_UPLOAD_MODE_CHUNK_SIZE = 104857600
 
 {% if service_deployed.cinder | default(true) %}
 OPENSTACK_CINDER_FEATURES = {
@@ -153,6 +213,9 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = False
 SESSION_TIMEOUT = 3600
+SESSION_SAVE_EVERY_REQUEST = False
+SESSION_COOKIE_AGE = 3600
+SESSION_COOKIE_NAME = 'sessionid'
 
 # CSRF configuration
 CSRF_COOKIE_HTTPONLY = False
@@ -167,6 +230,9 @@ OPENSTACK_API_VERSIONS = {
 {% if service_deployed.cinder | default(true) %}
     "volume": 3,
 {% endif %}
+{% if service_deployed.nova | default(true) %}
+    "compute": 2,
+{% endif %}
 {% if service_deployed.heat | default(true) %}
     "orchestration": 1,
 {% endif %}
@@ -178,6 +244,24 @@ OPENSTACK_API_VERSIONS = {
 # Keystone multi-domain support
 OPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = True
 OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = 'Default'
+
+# Glance endpoint configuration
+OPENSTACK_ENDPOINT_TYPE = "internalURL"
+
+# Enable Glance v2 API with proper authentication
+{% if service_deployed.glance | default(true) %}
+OPENSTACK_GLANCE_REQUIRES_FILTER_GET_ALL_IMAGES = False
+{% endif %}
+
+# Project table configuration
+PROJECT_TABLE_EXTRA_INFO = {}
+
+# Show OpenRC and clouds.yaml download
+SHOW_OPENRC_FILE = True
+SHOW_OPENSTACK_CLOUDS_YAML = True
+
+# Instance log length
+INSTANCE_LOG_LENGTH = 35
 
 # Policy files configuration
 POLICY_FILES_PATH = '/etc/openstack-dashboard'
@@ -207,32 +291,134 @@ LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
     'formatters': {
-        'verbose': {
-            'format': '%(asctime)s %(levelname)s %(name)s %(message)s'
+        'console': {
+            'format': '%(levelname)s %(name)s %(message)s'
+        },
+        'operation': {
+            'format': '%(message)s'
         },
     },
     'handlers': {
+        'null': {
+            'level': 'DEBUG',
+            'class': 'logging.NullHandler',
+        },
         'console': {
             'level': 'INFO',
             'class': 'logging.StreamHandler',
-            'formatter': 'verbose',
+            'formatter': 'console',
+        },
+        'operation': {
+            'level': 'INFO',
+            'class': 'logging.StreamHandler',
+            'formatter': 'operation',
         },
     },
     'loggers': {
         'horizon': {
             'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'horizon.operation_log': {
+            'handlers': ['operation'],
             'level': 'INFO',
             'propagate': False,
         },
         'openstack_dashboard': {
             'handlers': ['console'],
-            'level': 'INFO',
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'novaclient': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'cinderclient': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'keystoneauth': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'keystoneclient': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'glanceclient': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'neutronclient': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'swiftclient': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'oslo_policy': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'openstack_auth': {
+            'handlers': ['console'],
+            'level': 'DEBUG',
             'propagate': False,
         },
         'django': {
             'handlers': ['console'],
-            'level': 'INFO',
+            'level': 'DEBUG',
+            'propagate': False,
+        },
+        'django.db.backends': {
+            'handlers': ['null'],
+            'propagate': False,
+        },
+        'requests': {
+            'handlers': ['null'],
+            'propagate': False,
+        },
+        'urllib3': {
+            'handlers': ['null'],
+            'propagate': False,
+        },
+        'chardet.charsetprober': {
+            'handlers': ['null'],
+            'propagate': False,
+        },
+        'iso8601': {
+            'handlers': ['null'],
+            'propagate': False,
+        },
+        'scss': {
+            'handlers': ['null'],
             'propagate': False,
         },
     },
 }
+
+# REST API required settings
+REST_API_REQUIRED_SETTINGS = ['OPENSTACK_HYPERVISOR_FEATURES',
+                              'LAUNCH_INSTANCE_DEFAULTS',
+                              'OPENSTACK_IMAGE_FORMATS',
+                              'OPENSTACK_KEYSTONE_BACKEND',
+                              'OPENSTACK_KEYSTONE_DEFAULT_DOMAIN',
+                              'CREATE_IMAGE_DEFAULTS',
+                              'ENFORCE_PASSWORD_CHECK']
+
+# Angular features configuration
+HORIZON_CONFIG["angular_modules"] = []
+HORIZON_CONFIG["js_files"] = []
+
+# Allowed private subnet CIDR
+ALLOWED_PRIVATE_SUBNET_CIDR = {'ipv4': [], 'ipv6': []}

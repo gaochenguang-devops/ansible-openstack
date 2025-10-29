@@ -1,0 +1,22 @@
+<VirtualHost {{ ansible_host }}:8778>
+  WSGIDaemonProcess placement processes=3 threads=1 user=placement group=placement
+  WSGIProcessGroup placement
+  WSGIScriptAlias / /usr/bin/placement-api
+  WSGIApplicationGroup %{GLOBAL}
+  WSGIPassAuthorization On
+  <IfVersion >= 2.4>
+    ErrorLogFormat "%M"
+  </IfVersion>
+  ErrorLog /var/log/placement/placement-api.log
+  CustomLog /var/log/placement/placement-api-access.log combined
+
+  <Directory /usr/bin>
+    <IfVersion >= 2.4>
+      Require all granted
+    </IfVersion>
+    <IfVersion < 2.4>
+      Order allow,deny
+      Allow from all
+    </IfVersion>
+  </Directory>
+</VirtualHost>

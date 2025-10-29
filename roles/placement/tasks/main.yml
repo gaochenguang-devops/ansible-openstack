@@ -1,0 +1,41 @@
+---
+# Placement service deployment
+# Placement became independent from Nova starting with Train release
+# 
+# Version Support:
+#  - Queens/Rocky/Stein: Placement is part of Nova (deployed by nova role)
+#  - Train/Ussuri/Victoria/Wallaby: Placement is independent (deployed by this role)
+
+- name: Check if Placement should be deployed independently
+  set_fact:
+    placement_independent: "{{ openstack_release in ['train', 'ussuri', 'victoria', 'wallaby'] }}"
+
+- name: Skip Placement deployment for Queens/Rocky/Stein
+  debug:
+    msg: "Placement is part of Nova in {{ openstack_release }}, managed by nova role"
+  when: not placement_independent
+
+- name: Deploy Placement service
+  block:
+    - name: Create Placement database
+      include_tasks: database.yml
+      when: inventory_hostname == groups['placement'][0]
+
+    - name: Create Placement service and endpoints
+      include_tasks: keystone.yml
+      when: inventory_hostname == groups['placement'][0]
+
+    - name: Install Placement packages
+      include_tasks: install.yml
+
+    - name: Configure Placement
+      include_tasks: configure.yml
+
+    - name: Sync Placement database
+      include_tasks: sync.yml
+      when: inventory_hostname == groups['placement'][0]
+
+    - name: Start Placement service
+      include_tasks: service.yml
+
+  when: placement_independent

@@ -1,0 +1,56 @@
+---
+# Stage 5: Compute Nodes
+# Deploy Nova Compute and Neutron agents on compute nodes
+
+- name: Deploy Nova compute service
+  hosts: nova_compute
+  gather_facts: yes
+  tags: compute,nova_compute
+  roles:
+    - role: nova
+      nova_role: compute
+
+- name: Deploy Neutron compute agent
+  hosts: neutron_compute
+  gather_facts: yes
+  tags: compute,neutron_compute
+  roles:
+    - role: neutron
+      neutron_role: compute
+
+- name: Verify compute nodes
+  hosts: nova_controller[0]
+  gather_facts: no
+  run_once: true
+  tags: compute
+  tasks:
+    - name: List compute services
+      shell: |
+        source /root/admin-openrc
+        openstack compute service list
+      register: compute_services
+      changed_when: false
+      failed_when: false
+
+    - name: List network agents
+      shell: |
+        source /root/admin-openrc
+        openstack network agent list
+      register: network_agents
+      changed_when: false
+      failed_when: false
+
+    - name: Show compute nodes status
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 5: Compute Nodes - COMPLETE"
+          - "=========================================="
+          - "Compute Nodes: {{ groups['nova_compute'] | length }}"
+          - ""
+          - "Compute Services:"
+          - "{{ compute_services.stdout_lines | default(['Run: openstack compute service list']) }}"
+          - ""
+          - "Network Agents:"
+          - "{{ network_agents.stdout_lines | default(['Run: openstack network agent list']) }}"
+          - "=========================================="

@@ -1,0 +1,28 @@
+---
+# MariaDB package installation
+
+- name: Install MariaDB packages for standalone mode
+  yum:
+    name:
+      - mariadb
+      - mariadb-server
+      - python2-PyMySQL
+    state: present
+  when: not enable_ha
+
+- name: Install MariaDB packages for cluster mode
+  yum:
+    name:
+      - mariadb
+      - mariadb-server
+      - mariadb-server-galera
+      - galera
+      - rsync
+      - python2-PyMySQL
+    state: present
+  when: enable_ha
+
+- name: Ensure MariaDB service is enabled
+  systemd:
+    name: mariadb
+    enabled: yes

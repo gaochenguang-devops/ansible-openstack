@@ -1,61 +1,23 @@
 ---
-# MariaDB 部署入口 - 根据 enable_ha 选择部署模式
+# MariaDB deployment entry point
 
-- name: 显示部署模式
+- name: Display deployment mode
   debug:
-    msg: "MariaDB 部署模式: {{ 'Galera 集群' if enable_ha else '单节点' }}"
+    msg: "Deploying MariaDB in {{ 'Galera Cluster' if enable_ha else 'Standalone' }} mode"
 
-- name: 简单模式部署
+- name: Install MariaDB packages
+  include_tasks: install.yml
+
+- name: Configure MariaDB
+  include_tasks: configure.yml
+
+- name: Deploy in standalone mode
   include_tasks: standalone.yml
   when: not enable_ha
 
-- name: 集群模式部署
+- name: Deploy in cluster mode
   include_tasks: cluster.yml
   when: enable_ha
 
-- name: 检查 MariaDB 服务状态
-  command: systemctl status mariadb
-  register: mariadb_status
-  changed_when: false
-  failed_when: false
-
-- name: 显示 MariaDB 服务状态
-  debug:
-    var: mariadb_status.stdout_lines
-
-- name: 测试 MariaDB 连接
-  command: mysql -uroot -p{{ mysql_root_password }} -e "SELECT 1"
-  register: mysql_test
-  changed_when: false
-  failed_when: false
-  no_log: true  # 隐藏密码输出
-
-- name: 显示连接测试结果
-  debug:
-    msg: "MariaDB 连接测试: {{ 'SUCCESS ' if mysql_test.rc == 0 else 'FAILED ' }}"
-
-- name: 如果连接失败，显示错误日志
-  command: journalctl -u mariadb -n 50 --no-pager
-  register: mariadb_logs
-  when: mysql_test.rc != 0
-  changed_when: false
-
-- name: 显示 MariaDB 错误日志
-  debug:
-    var: mariadb_logs.stdout_lines
-  when: mysql_test.rc != 0
-
-- name: MariaDB 部署完成
-  debug:
-    msg:
-      - "=========================================="
-      - "✅ MariaDB 部署完成！"
-      - "=========================================="
-      - "部署模式: {{ 'Galera 集群' if enable_ha else '单节点' }}"
-      - "监听地址: {{ ansible_host }}:3306"
-      - "连接测试: {{ 'SUCCESS ✅' if mysql_test.rc == 0 else 'FAILED ❌' }}"
-      - ""
-      - "验证命令:"
-      - "  systemctl status mariadb"
-      - "  mysql -uroot -p -e 'SELECT 1;'"
-      - "=========================================="
+- name: Verify deployment
+  include_tasks: verify.yml

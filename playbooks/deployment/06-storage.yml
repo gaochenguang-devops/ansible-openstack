@@ -1,0 +1,47 @@
+---
+# Stage 6: Block Storage
+# Deploy Cinder controller and volume services
+
+- name: Deploy Cinder controller
+  hosts: cinder_controller
+  gather_facts: yes
+  tags: storage,cinder_controller
+  roles:
+    - role: cinder
+      cinder_role: controller
+
+- name: Deploy Cinder volume service
+  hosts: cinder_volume
+  gather_facts: yes
+  tags: storage,cinder_volume
+  roles:
+    - role: cinder
+      cinder_role: volume
+
+- name: Verify storage services
+  hosts: cinder_controller[0]
+  gather_facts: no
+  run_once: true
+  tags: storage
+  tasks:
+    - name: List volume services
+      shell: |
+        source /root/admin-openrc
+        openstack volume service list
+      register: volume_services
+      changed_when: false
+      failed_when: false
+
+    - name: Show storage status
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 6: Block Storage - COMPLETE"
+          - "=========================================="
+          - "Cinder Controller: {{ groups['cinder_controller'] | join(', ') }}"
+          - "Cinder Volume: {{ groups['cinder_volume'] | join(', ') }}"
+          - "Storage Backend: {{ cinder_storage_backend }}"
+          - ""
+          - "Volume Services:"
+          - "{{ volume_services.stdout_lines | default(['Run: openstack volume service list']) }}"
+          - "=========================================="

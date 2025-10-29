@@ -12,14 +12,7 @@ controller02 ansible_host=192.168.10.20 ansible_user=root priority=90
 
 # ==================== 数据库层 ====================
 [mariadb]
-controller01 ansible_host=192.168.10.10  ansible_user=root
-controller02 ansible_host=192.168.10.20  ansible_user=root
-controller03 ansible_host=192.168.10.30  ansible_user=root
-
-[mariadb_master]
-controller01 ansible_host=192.168.10.10  ansible_user=root
-
-[mariadb_slave]
+controller01 ansible_host=192.168.10.10 ansible_user=root
 controller02 ansible_host=192.168.10.20 ansible_user=root
 controller03 ansible_host=192.168.10.30 ansible_user=root
 
@@ -38,11 +31,14 @@ controller03 ansible_host=192.168.10.30 ansible_user=root
 # ==================== OpenStack 控制层 ====================
 [keystone]
 controller01 ansible_host=192.168.10.10 ansible_user=root
-
+controller02 ansible_host=192.168.10.20 ansible_user=root
+controller03 ansible_host=192.168.10.30 ansible_user=root
 
 [glance]
 controller01 ansible_host=192.168.10.10 ansible_user=root
 
+[placement]
+controller01 ansible_host=192.168.10.10 ansible_user=root
 
 [nova_controller]
 controller01 ansible_host=192.168.10.10 ansible_user=root
@@ -50,12 +46,12 @@ controller02 ansible_host=192.168.10.20 ansible_user=root
 
 
 [neutron_controller]
-controller03 ansible_host=192.168.10.30 ansible_user=root
+controller01 ansible_host=192.168.10.10 ansible_user=root
+controller02 ansible_host=192.168.10.20 ansible_user=root
 
 [cinder_controller]
 controller01 ansible_host=192.168.10.10 ansible_user=root
 controller02 ansible_host=192.168.10.20 ansible_user=root
-controller03 ansible_host=192.168.10.30 ansible_user=root
 
 [heat]
 controller01 ansible_host=192.168.10.10 ansible_user=root
@@ -65,7 +61,7 @@ controller02 ansible_host=192.168.10.20 ansible_user=root
 
 # ==================== OpenStack 对象存储层 ====================
 [swift_proxy]
-controller02 ansible_host=192.168.10.20 ansible_user=root
+controller01 ansible_host=192.168.10.10 ansible_user=root
 
 [swift_storage]
 controller03 ansible_host=192.168.10.30 ansible_user=root
@@ -76,52 +72,14 @@ controller02 ansible_host=192.168.10.20 ansible_user=root
 controller03 ansible_host=192.168.10.30 ansible_user=root
 
 [neutron_compute]
+controller02 ansible_host=192.168.10.20 ansible_user=root
 controller03 ansible_host=192.168.10.30 ansible_user=root
 
 # ==================== OpenStack 网络层 ====================
 [neutron_network]
 controller02 ansible_host=192.168.10.20 ansible_user=root
+controller03 ansible_host=192.168.10.30 ansible_user=root
 
 # ==================== OpenStack 存储层 ====================
 [cinder_volume]
 controller02 ansible_host=192.168.10.20 ansible_user=root
-
-
-# ==================== 组合分组 ====================
-[controller:children]
-keystone
-glance
-nova_controller
-neutron_controller
-cinder_controller
-heat
-horizon
-
-[compute:children]
-nova_compute
-neutron_compute
-
-[network:children]
-neutron_network
-
-[storage:children]
-cinder_volume
-swift_storage
-
-[infrastructure:children]
-haproxy
-keepalived
-mariadb
-rabbitmq
-memcached
-
-[openstack:children]
-controller
-compute
-network
-storage
-
-[all_nodes:children]
-infrastructure
-openstack
-

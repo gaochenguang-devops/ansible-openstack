@@ -5,6 +5,10 @@
 glance_version_common_config:
   # Keystone 认证 - Stein 使用 www_authenticate_uri
   - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
+  
+  # 注意: Stein 版本的镜像导入功能与某些配置存在兼容性问题
+  # enabled_import_methods 会导致 TypeError: 'ImageProxy' object is not callable
+  # 因此 Stein 版本暂不启用镜像导入方法，使用传统上传方式
 
 # Stein 版本特性
 glance_version_features:

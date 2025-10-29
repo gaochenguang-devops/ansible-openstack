@@ -1,0 +1,4 @@
+---
+# MariaDB role default variables
+# All variables have been moved to playbooks/deployment/group_vars/all.yml
+# This file is kept for backward compatibility

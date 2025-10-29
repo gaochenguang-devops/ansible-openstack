@@ -1,219 +1,83 @@
 ---
-# OpenStack 简单模式部署主 Playbook
-# 使用方法: ansible-playbook -i inventory/hosts.simple playbooks/deployment/site.yml
+# OpenStack Complete Deployment - Master Playbook
+# 
+# This playbook orchestrates the complete OpenStack deployment in 7 stages
+# 
+# Usage:
+#   ansible-playbook -i inventory/hosts playbooks/deployment/site.yml
+#
+# Stages:
+#   1. Prepare      - System base configuration
+#   2. Infrastructure - Database, message queue, cache, HA components
+#   3. Identity     - Keystone authentication
+#   4. Core         - Glance, Nova, Neutron controllers
+#   5. Compute      - Nova Compute, Neutron agents
+#   6. Storage      - Cinder block storage
+#   7. Optional     - Heat, Horizon, Swift (optional)
 
-- name: 配置所有节点基础环境
-  hosts: all_nodes
-  gather_facts: yes
-  tags:
-    - common
-    - base
-  roles:
-    - common
+# ==================== Stage 1: System Preparation ====================
+- import_playbook: 01-prepare.yml
+  tags: ['stage1', 'prepare', 'base']
 
-# ==================== 基础设施层 ====================
-- name: 部署 MariaDB 数据库服务
-  hosts: mariadb
-  gather_facts: yes
-  tags:
-    - mariadb
-    - database
-  roles:
-    - mariadb
+# ==================== Stage 2: Infrastructure Services ====================
+- import_playbook: 02-infrastructure.yml
+  tags: ['stage2', 'infrastructure']
 
-- name: 部署 RabbitMQ 消息队列服务
-  hosts: rabbitmq
-  gather_facts: yes
-  tags:
-    - rabbitmq
-    - messaging
-  roles:
-    - rabbitmq
+# ==================== Stage 3: Identity Service ====================
+- import_playbook: 03-identity.yml
+  tags: ['stage3', 'identity', 'keystone']
 
-- name: 部署 Memcached 缓存服务
-  hosts: memcached
-  gather_facts: yes
-  tags:
-    - memcached
-    - cache
-  roles:
-    - memcached
+# ==================== Stage 4: Core Services ====================
+- import_playbook: 04-core-services.yml
+  tags: ['stage4', 'core', 'controller']
 
-# ==================== OpenStack 服务层 ====================
-- name: 部署 Keystone 认证服务
-  hosts: keystone
-  gather_facts: yes
-  tags:
-    - keystone
-    - identity
-  roles:
-    - keystone
+# ==================== Stage 5: Compute Nodes ====================
+- import_playbook: 05-compute.yml
+  tags: ['stage5', 'compute']
 
-- name: 部署 Glance 镜像服务
-  hosts: glance
-  gather_facts: yes
-  tags:
-    - glance
-    - image
-  roles:
-    - glance
+# ==================== Stage 6: Block Storage ====================
+- import_playbook: 06-storage.yml
+  tags: ['stage6', 'storage', 'cinder']
 
-- name: 部署 Nova 控制节点
-  hosts: nova_controller
-  gather_facts: yes
-  tags:
-    - nova
-    - nova_controller
-    - compute
-  roles:
-    - role: nova
-      nova_role: controller
+# ==================== Stage 7: Optional Services ====================
+- import_playbook: 07-optional.yml
+  tags: ['stage7', 'optional']
 
-- name: 部署 Nova 计算节点
-  hosts: nova_compute
-  gather_facts: yes
-  tags:
-    - nova
-    - nova_compute
-    - compute
-  roles:
-    - role: nova
-      nova_role: compute
-
-- name: 部署 Neutron 控制节点
-  hosts: neutron_controller
-  gather_facts: yes
-  tags:
-    - neutron
-    - neutron_controller
-    - network
-  roles:
-    - role: neutron
-      neutron_role: controller
-
-- name: 部署 Neutron 网络节点
-  hosts: neutron_network
-  gather_facts: yes
-  tags:
-    - neutron
-    - neutron_network
-    - network
-  roles:
-    - role: neutron
-      neutron_role: network
-
-- name: 部署 Neutron 计算节点
-  hosts: neutron_compute
-  gather_facts: yes
-  tags:
-    - neutron
-    - neutron_compute
-    - network
-  roles:
-    - role: neutron
-      neutron_role: compute
-
-- name: 部署 Cinder 控制节点
-  hosts: cinder_controller
-  gather_facts: yes
-  tags:
-    - cinder
-    - cinder_controller
-    - volume
-    - storage
-  roles:
-    - role: cinder
-      cinder_role: controller
-
-- name: 部署 Cinder 存储节点
-  hosts: cinder_volume
-  gather_facts: yes
-  tags:
-    - cinder
-    - cinder_volume
-    - volume
-    - storage
-  roles:
-    - role: cinder
-      cinder_role: volume
-
-- name: 部署 Heat 编排服务
-  hosts: heat
-  gather_facts: yes
-  tags:
-    - heat
-    - orchestration
-  roles:
-    - heat
-
-- name: 部署 Horizon Dashboard
-  hosts: horizon
-  gather_facts: yes
-  tags:
-    - horizon
-    - dashboard
-  roles:
-    - horizon
-
-- name: 部署 Swift 代理节点
-  hosts: swift_proxy
-  gather_facts: yes
-  tags:
-    - swift
-    - swift_proxy
-    - object-storage
-  roles:
-    - role: swift
-      swift_role: proxy
-
-- name: 部署 Swift 存储节点
-  hosts: swift_storage
-  gather_facts: yes
-  tags:
-    - swift
-    - swift_storage
-    - object-storage
-  roles:
-    - role: swift
-      swift_role: storage
-
-# ==================== 部署完成信息 ====================
-- name: 显示部署完成信息
-  hosts: keystone
+# ==================== Deployment Complete ====================
+- name: Display final deployment summary
+  hosts: localhost
   gather_facts: no
-  tags:
-    - always
   run_once: true
   tasks:
-    - name: 显示部署成功信息
+    - name: Show deployment completion
       debug:
         msg:
           - "=========================================="
-          - "✅ OpenStack 简单模式部署完成！"
+          - "OpenStack Deployment - COMPLETE"
           - "=========================================="
-          - "部署模式: 简单模式 (All-in-One)"
-          - "OpenStack 版本: {{ openstack_release }}"
-          - "控制节点: {{ groups['keystone'][0] }}"
+          - "Mode: {{ 'HA (High Availability)' if enable_ha | default(false) else 'Standalone' }}"
+          - "OpenStack Release: {{ openstack_release }}"
+          - "API Endpoint: {{ api_endpoint }}"
           - ""
-          - "访问信息:"
+          - "Access Information:"
           - "  Horizon Dashboard: http://{{ api_endpoint }}/dashboard"
           - "  Keystone API: {{ keystone_endpoint }}"
           - ""
-          - "管理员凭证:"
-          - "  域: Default"
-          - "  用户名: admin"
-          - "  密码: {{ keystone_admin_password }}"
+          - "Admin Credentials:"
+          - "  Domain: Default"
+          - "  Username: admin"
+          - "  Password: {{ keystone_admin_password }}"
           - ""
-          - "环境变量文件: /root/admin-openrc"
-          - "使用方法: source /root/admin-openrc"
+          - "Environment File: /root/admin-openrc"
+          - "Usage: source /root/admin-openrc"
           - ""
-          - "验证命令:"
+          - "Verification Commands:"
           - "  openstack service list"
           - "  openstack compute service list"
           - "  openstack network agent list"
           - "  openstack volume service list"
           - ""
-          - "下一步操作:"
-          - "  1. 初始化环境: bash scripts/初始化环境资源/init-openstack-env.sh"
-          - "  2. 测试环境: bash scripts/测试环境/test-openstack-all.sh"
+          - "Next Steps:"
+          - "  1. Initialize resources: bash scripts/init-openstack-env.sh"
+          - "  2. Test environment: bash scripts/test-openstack-all.sh"
           - "=========================================="

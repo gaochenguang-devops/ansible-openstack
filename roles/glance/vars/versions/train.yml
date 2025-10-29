@@ -5,7 +5,6 @@
 glance_version_common_config:
   # Keystone 认证 - Train 使用 www_authenticate_uri
   - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: '{{ keystone_endpoint }}' }
-
 # Train 版本特性
 glance_version_features:
   # Train 不再需要 glance-registry

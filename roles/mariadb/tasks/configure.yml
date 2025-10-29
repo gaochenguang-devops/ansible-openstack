@@ -1,0 +1,36 @@
+---
+# MariaDB configuration files
+
+- name: Deploy MariaDB base configuration
+  template:
+    src: openstack.cnf.j2
+    dest: /etc/my.cnf.d/openstack.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart mariadb
+
+- name: Deploy Galera cluster configuration
+  template:
+    src: galera.cnf.j2
+    dest: /etc/my.cnf.d/galera.cnf
+    owner: root
+    group: root
+    mode: '0644'
+  when: enable_ha
+  notify: restart mariadb
+
+- name: Remove Galera configuration in standalone mode
+  file:
+    path: /etc/my.cnf.d/galera.cnf
+    state: absent
+  when: not enable_ha
+  notify: restart mariadb
+
+- name: Ensure MariaDB log directory exists
+  file:
+    path: /var/log/mariadb
+    state: directory
+    owner: mysql
+    group: mysql
+    mode: '0755'

@@ -28,7 +28,14 @@ glance_common_config_base:
   - { section: 'glance_store', option: 'stores', value: 'file,http' }
   - { section: 'glance_store', option: 'default_store', value: 'file' }
   - { section: 'glance_store', option: 'filesystem_store_datadir', value: '/var/lib/glance/images/' }
-
+  
+  # [cors] 段 - CORS 配置支持 Horizon direct 上传模式
+  - { section: 'cors', option: 'allowed_origin', value: 'http://{{ api_endpoint }}' }
+  - { section: 'cors', option: 'allow_credentials', value: 'true' }
+  - { section: 'cors', option: 'expose_headers', value: 'Content-Type,Cache-Control,Content-Language,Expires,Last-Modified,Pragma,Content-Length,Content-Range' }
+  - { section: 'cors', option: 'allow_methods', value: 'GET,POST,PUT,PATCH,DELETE,OPTIONS' }
+  - { section: 'cors', option: 'allow_headers', value: 'Content-Type,Cache-Control,Content-Language,Expires,Last-Modified,Pragma,X-Auth-Token,X-Subject-Token,X-Service-Catalog,X-OpenStack-Request-ID' }
+  
 # ==================== 版本特定配置 ====================
 # 从 vars/versions/*.yml 加载
 # 最终配置 = glance_common_config_base + glance_version_common_config

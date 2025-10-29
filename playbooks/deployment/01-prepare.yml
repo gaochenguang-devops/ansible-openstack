@@ -1,0 +1,29 @@
+---
+# Stage 1: System Preparation
+# Deploy base system configuration on all nodes
+
+- name: Configure base system on all nodes
+  hosts: all
+  gather_facts: yes
+  tags: prepare
+  roles:
+    - common
+
+- name: Display preparation summary
+  hosts: localhost
+  gather_facts: no
+  run_once: true
+  tags: prepare
+  tasks:
+    - name: Show preparation status
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 1: System Preparation - COMPLETE"
+          - "=========================================="
+          - "Configured Nodes: {{ groups['all'] | length }}"
+          - "Timezone: {{ timezone }}"
+          - "NTP Configured: YES"
+          - "Firewall Configured: YES"
+          - "SELinux Configured: YES"
+          - "=========================================="

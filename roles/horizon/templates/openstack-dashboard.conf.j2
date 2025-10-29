@@ -1,18 +1,15 @@
-WSGIScriptAlias /dashboard /usr/share/openstack-dashboard/openstack_dashboard/wsgi/django.wsgi
-WSGIDaemonProcess dashboard user=apache group=apache processes=3 threads=10 display-name=%{GROUP}
+WSGIDaemonProcess dashboard
 WSGIProcessGroup dashboard
-WSGIApplicationGroup dashboard
+WSGISocketPrefix run/wsgi
 
-# Allow large file uploads (5GB for image upload)
-LimitRequestBody 5368709120
+WSGIScriptAlias /dashboard /usr/share/openstack-dashboard/openstack_dashboard/wsgi/django.wsgi
+Alias /dashboard/static /usr/share/openstack-dashboard/static
 
 <Directory /usr/share/openstack-dashboard/openstack_dashboard/wsgi>
   Options All
   AllowOverride All
   Require all granted
 </Directory>
-
-Alias /dashboard/static /usr/share/openstack-dashboard/static
 
 <Directory /usr/share/openstack-dashboard/static>
   Options All

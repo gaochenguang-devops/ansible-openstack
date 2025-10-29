@@ -1,0 +1,55 @@
+---
+# MariaDB verification tasks
+
+- name: Check MariaDB connection
+  shell: mysql -e "SELECT 1" 2>&1
+  register: mysql_check
+  failed_when: false
+  changed_when: false
+  no_log: true
+
+- name: Get cluster status (if HA enabled)
+  shell: mysql -e "SHOW STATUS LIKE 'wsrep_%';" | grep -E "wsrep_cluster_size|wsrep_cluster_status|wsrep_local_state_comment"
+  register: cluster_status
+  when: enable_ha
+  changed_when: false
+  failed_when: false
+
+- name: Display cluster status
+  debug:
+    msg:
+      - "Cluster Status:"
+      - "{{ cluster_status.stdout_lines }}"
+  when: enable_ha and cluster_status.rc == 0
+
+- name: Verify cluster size
+  shell: mysql -e "SHOW STATUS LIKE 'wsrep_cluster_size';" | awk '/wsrep_cluster_size/ {print $2}'
+  register: cluster_size
+  when: enable_ha
+  changed_when: false
+  retries: 5
+  delay: 5
+  until: cluster_size.stdout | int == groups['mariadb'] | length
+  failed_when: cluster_size.stdout | int != groups['mariadb'] | length
+
+- name: Create HAProxy monitor user
+  shell: |
+    mysql -e "CREATE USER IF NOT EXISTS 'haproxy'@'%'; GRANT USAGE ON *.* TO 'haproxy'@'%'; FLUSH PRIVILEGES;"
+  when:
+    - enable_ha
+    - inventory_hostname == groups['mariadb'][0]
+  register: create_haproxy_user
+  failed_when: false
+  changed_when: create_haproxy_user.rc == 0
+
+- name: Display deployment summary
+  debug:
+    msg:
+      - "=========================================="
+      - "MariaDB Deployment Complete"
+      - "=========================================="
+      - "Mode: {{ 'Galera Cluster' if enable_ha else 'Standalone' }}"
+      - "Connection: {{ ansible_host }}:3306"
+      - "Cluster Size: {{ cluster_size.stdout if enable_ha else 'N/A' }}"
+      - "Status: {{ 'SUCCESS' if mysql_check.rc == 0 else 'CHECK REQUIRED' }}"
+      - "=========================================="

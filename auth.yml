@@ -18,7 +18,7 @@
       when: not ssh_key_file.stat.exists
 
 - name: 分发 SSH 公钥
-  hosts: all_nodes
+  hosts: all
   gather_facts: no
   vars:
     ssh_key_path: "{{ lookup('env', 'HOME') }}/.ssh/id_rsa"
@@ -36,7 +36,7 @@
         key: "{{ lookup('file', ssh_key_path + '.pub') }}"
 
 - name: 验证连接
-  hosts: all_nodes
+  hosts: all
   gather_facts: no
   tasks:
     - name: 测试连接

@@ -1,0 +1,9 @@
+---
+# Placement role default variables
+
+# Placement is independent from Nova starting with Train
+placement_independent_versions:
+  - train
+  - ussuri
+  - victoria
+  - wallaby

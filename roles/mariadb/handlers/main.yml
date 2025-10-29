@@ -1,0 +1,14 @@
+---
+# MariaDB handlers
+
+- name: restart mariadb
+  systemd:
+    name: mariadb
+    state: restarted
+  when: not enable_ha
+
+- name: reload mariadb
+  systemd:
+    name: mariadb
+    state: reloaded
+  when: not enable_ha

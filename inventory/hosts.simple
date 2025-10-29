@@ -21,6 +21,10 @@ controller02 ansible_host=192.168.10.20 ansible_user=root
 [glance]
 controller02 ansible_host=192.168.10.20 ansible_user=root
 
+# Placement 服务（Stein+ 版本需要）
+[placement]
+controller02 ansible_host=192.168.10.20 ansible_user=root
+
 # 计算服务 - 控制节点
 [nova_controller]
 controller02 ansible_host=192.168.10.20 ansible_user=root
@@ -64,25 +68,6 @@ controller02 ansible_host=192.168.10.20 ansible_user=root
 # 对象存储服务 - 存储节点
 [swift_storage]
 controller02 ansible_host=192.168.10.20 ansible_user=root
-
-# ==================== 逻辑分组（仅用于批量操作）====================
-# 所有控制服务节点
-[control_nodes]
-controller02 ansible_host=192.168.10.20 ansible_user=root
-
-# 所有计算节点
-[compute_nodes]
-controller02 ansible_host=192.168.10.20 ansible_user=root
-
-# 所有存储节点
-[storage_nodes]
-controller02 ansible_host=192.168.10.20 ansible_user=root
-
-# 所有节点（用于基础配置）
-[all_nodes:children]
-control_nodes
-compute_nodes
-storage_nodes
 
 # ==================== 说明 ====================
 # 部署命令:

@@ -1,0 +1,28 @@
+---
+# Install Placement packages
+
+- name: Install Placement API packages
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - openstack-placement-api
+    - python3-placement
+  ignore_errors: yes
+  register: placement_install_result
+
+- name: Show installation failures
+  debug:
+    msg: "Warning: Package {{ item.item }} failed to install"
+  loop: "{{ placement_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Create Placement log directory
+  file:
+    path: /var/log/placement
+    state: directory
+    owner: placement
+    group: placement
+    mode: '0755'

@@ -127,6 +127,22 @@
     group: glance
     mode: '0755'
 
+- name: 创建 Glance staging 目录（用于镜像导入）
+  file:
+    path: /var/lib/glance/staging
+    state: directory
+    owner: glance
+    group: glance
+    mode: '0755'
+
+- name: 创建 Glance 缓存目录
+  file:
+    path: /var/lib/glance/cache
+    state: directory
+    owner: glance
+    group: glance
+    mode: '0755'
+
 - name: 同步 Glance 数据库
   command: su -s /bin/sh -c "glance-manage db_sync" glance
   become: yes

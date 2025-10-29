@@ -32,14 +32,5 @@
     state: restarted
   when: neutron_is_compute | default(false)
 
-# 重启 Nova 服务（配置 Neutron 集成后）
-- name: restart nova services
-  systemd:
-    name: "{{ item }}"
-    state: restarted
-  loop:
-    - openstack-nova-api
-    - openstack-nova-scheduler
-    - openstack-nova-conductor
-  when: neutron_is_controller | default(false)
-  ignore_errors: yes
+# Note: Nova services restart is handled by configure_nova.yml
+# which uses delegate_to to restart services on nova_controller and nova_compute nodes

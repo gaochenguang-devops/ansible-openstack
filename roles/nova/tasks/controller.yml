@@ -23,7 +23,6 @@
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
-  
 - name: 为 Nova 用户分配 admin 角色
   shell: |
     source /root/admin-openrc
@@ -84,7 +83,8 @@
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
-# 注意: Placement 数据库和用户已在 MariaDB 角色中创建，无需重复创建
+# ==================== Placement 部署（仅 Queens/Rocky/Stein）====================
+# Train+ 版本使用独立的 placement role
 
 - name: 创建 Placement 用户
   shell: |
@@ -97,6 +97,7 @@
   changed_when: "'placement' in placement_user.stdout and 'id' in placement_user.stdout"
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  when: openstack_release in ['queens', 'rocky', 'stein']
 
 - name: 为 Placement 用户分配 admin 角色
   shell: |
@@ -109,6 +110,7 @@
   failed_when: placement_role.rc != 0 and 'already has role' not in placement_role.stderr
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  when: openstack_release in ['queens', 'rocky', 'stein']
 
 - name: 创建 Placement 服务
   shell: |
@@ -121,6 +123,7 @@
   changed_when: "'placement' in placement_service.stdout and 'id' in placement_service.stdout"
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  when: openstack_release in ['queens', 'rocky', 'stein']
 
 - name: 创建 Placement 端点 - public
   shell: |
@@ -133,6 +136,7 @@
   changed_when: "'http' in placement_endpoint_public.stdout"
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  when: openstack_release in ['queens', 'rocky', 'stein']
 
 - name: 创建 Placement 端点 - internal
   shell: |
@@ -145,6 +149,7 @@
   changed_when: "'http' in placement_endpoint_internal.stdout"
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  when: openstack_release in ['queens', 'rocky', 'stein']
 
 - name: 创建 Placement 端点 - admin
   shell: |
@@ -157,6 +162,7 @@
   changed_when: "'http' in placement_endpoint_admin.stdout"
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  when: openstack_release in ['queens', 'rocky', 'stein']
 
 - name: 安装 Nova 控制节点组件（逐个安装）
   yum:
@@ -174,12 +180,13 @@
   loop_control:
     label: "{{ item.item }}"
 
-- name: 安装 Placement API（Train+，逐个安装）
+- name: 安装 Placement API（仅 Queens/Rocky/Stein）
   yum:
     name: "{{ item }}"
     state: present
   loop: "{{ placement_packages }}"
   when: 
+    - openstack_release in ['queens', 'rocky', 'stein']
     - placement_packages is defined
     - placement_packages | length > 0
   ignore_errors: yes
@@ -190,6 +197,7 @@
     msg: "警告: 软件包 {{ item.item }} 安装失败"
   loop: "{{ placement_install_result.results | default([]) }}"
   when: 
+    - openstack_release in ['queens', 'rocky', 'stein']
     - placement_install_result is defined
     - item.failed | default(false)
   loop_control:
@@ -203,6 +211,7 @@
     group: placement
     mode: '0755'
   when: 
+    - openstack_release in ['queens', 'rocky', 'stein']
     - placement_packages is defined
     - placement_packages | length > 0
 
@@ -234,8 +243,8 @@
   when: openstack_release in ['queens', 'rocky', 'stein']
   notify: restart httpd
 
-# Train+: Placement 独立
-- name: 配置 Placement (Train+)
+# Queens/Rocky/Stein: Placement 作为 Nova 的一部分配置
+- name: 配置 Placement (Queens/Rocky/Stein)
   template:
     src: placement.conf.j2
     dest: /etc/placement/placement.conf
@@ -243,12 +252,12 @@
     group: placement
     mode: '0640'
   when: 
+    - openstack_release in ['queens', 'rocky', 'stein']
     - placement_packages is defined
     - placement_packages | length > 0
-    - openstack_release not in ['queens', 'rocky', 'stein']
   notify: restart httpd
 
-- name: 配置 Placement API (httpd) - Train+
+- name: 配置 Placement API (httpd) - Queens/Rocky/Stein
   template:
     src: 00-placement-api.conf.j2
     dest: /etc/httpd/conf.d/00-placement-api.conf
@@ -256,9 +265,9 @@
     group: root
     mode: '0644'
   when:
+    - openstack_release in ['queens', 'rocky', 'stein']
     - placement_packages is defined
     - placement_packages | length > 0
-    - openstack_release not in ['queens', 'rocky', 'stein']
   notify: restart httpd
 
 # Queens/Rocky/Stein: 使用 nova-manage
@@ -271,16 +280,8 @@
     - nova_is_controller | bool
   ignore_errors: yes
 
-# Train+: 使用 placement-manage
-- name: 同步 Placement 数据库 - Train+
-  command: su -s /bin/sh -c "placement-manage db sync" placement
-  become: yes
-  run_once: true
-  when: 
-    - placement_packages is defined
-    - placement_packages | length > 0
-    - openstack_release not in ['queens', 'rocky', 'stein']
-  ignore_errors: yes
+# Queens/Rocky/Stein: Placement 数据库通过 nova-manage api_db sync 同步（已在上面完成）
+# Train+: Placement 数据库由独立的 placement role 同步
 
 - name: 同步 Nova API 数据库
   command: su -s /bin/sh -c "nova-manage api_db sync" nova

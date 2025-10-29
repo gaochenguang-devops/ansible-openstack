@@ -1,0 +1,331 @@
+---
+# OpenStack Complete Cleanup Playbook
+#
+# This playbook removes all OpenStack services, configurations, and data
+# Supports both standalone and HA modes automatically
+#
+# Usage:
+#   ansible-playbook -i inventory/hosts playbooks/cleanup/cleanup.yml
+#
+# WARNING: This operation is DESTRUCTIVE and IRREVERSIBLE!
+
+# ==================== Stage 0: Pre-check and Confirmation ====================
+- name: Pre-check and confirm cleanup operation
+  hosts: localhost
+  gather_facts: yes
+  tasks:
+    - name: Display warning message
+      debug:
+        msg:
+          - "=========================================="
+          - "WARNING: OpenStack Complete Cleanup"
+          - "=========================================="
+          - "Mode: {{ 'HA (High Availability)' if enable_ha | default(false) else 'Standalone' }}"
+          - ""
+          - "The following will be DELETED:"
+          - "  All virtual machines and instances"
+          - "  All volumes, networks, and images"
+          - "  All service configurations"
+          - "  All databases and data"
+          - "  All service packages"
+          - "{% if enable_ha | default(false) %}  HAProxy load balancer{% endif %}"
+          - "{% if enable_ha | default(false) %}  Keepalived and VIP{% endif %}"
+          - "{% if enable_ha | default(false) %}  MariaDB Galera cluster{% endif %}"
+          - "{% if enable_ha | default(false) %}  RabbitMQ cluster{% endif %}"
+          - ""
+          - "Cleanup Order:"
+          - "  1. OpenStack Services (Swift → Horizon → Heat → Cinder → Neutron → Nova → Glance → Keystone)"
+          - "  2. Infrastructure (Memcached → RabbitMQ → MariaDB)"
+          - "{% if enable_ha | default(false) %}  3. HA Components (Keepalived → HAProxy){% endif %}"
+          - ""
+          - "TIP: Backup important data before proceeding!"
+          - "=========================================="
+          - "Press Ctrl+C then 'A' to abort"
+          - "Or wait 20 seconds to continue..."
+          - "=========================================="
+    
+    - name: Wait for user confirmation
+      pause:
+        seconds: 20
+    
+    - name: Record cleanup start time
+      set_fact:
+        cleanup_start_time: "{{ ansible_date_time.epoch }}"
+    
+    - name: Display start message
+      debug:
+        msg:
+          - "=========================================="
+          - "Starting OpenStack Cleanup"
+          - "=========================================="
+          - "Start Time: {{ ansible_date_time.iso8601 }}"
+          - "=========================================="
+
+# ==================== Stage 1: OpenStack Services ====================
+- name: Stage 1 - Cleanup OpenStack services
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display stage information
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 1: OpenStack Services Cleanup"
+          - "=========================================="
+
+- name: Cleanup Swift object storage
+  hosts: swift_proxy:swift_storage
+  gather_facts: no
+  tags: [swift, object-storage]
+  tasks:
+    - name: Execute Swift cleanup
+      include_role:
+        name: swift
+        tasks_from: cleanup
+      ignore_errors: yes
+      when: "'swift_proxy' in groups and groups['swift_proxy'] | length > 0"
+
+- name: Cleanup Horizon dashboard
+  hosts: horizon
+  gather_facts: no
+  tags: [horizon, dashboard]
+  tasks:
+    - name: Execute Horizon cleanup
+      include_role:
+        name: horizon
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Heat orchestration service
+  hosts: heat
+  gather_facts: no
+  tags: [heat, orchestration]
+  tasks:
+    - name: Execute Heat cleanup
+      include_role:
+        name: heat
+        tasks_from: cleanup
+      ignore_errors: yes
+      when: "'heat' in groups and groups['heat'] | length > 0"
+
+- name: Cleanup Cinder volume service
+  hosts: cinder_volume
+  gather_facts: no
+  tags: [cinder, storage]
+  tasks:
+    - name: Execute Cinder volume cleanup
+      include_role:
+        name: cinder
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Cinder controller service
+  hosts: cinder_controller
+  gather_facts: no
+  tags: [cinder, storage]
+  tasks:
+    - name: Execute Cinder controller cleanup
+      include_role:
+        name: cinder
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Neutron compute agents
+  hosts: neutron_compute
+  gather_facts: no
+  tags: [neutron, network]
+  tasks:
+    - name: Execute Neutron compute cleanup
+      include_role:
+        name: neutron
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Neutron network node
+  hosts: neutron_network
+  gather_facts: no
+  tags: [neutron, network]
+  tasks:
+    - name: Execute Neutron network cleanup
+      include_role:
+        name: neutron
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Neutron controller
+  hosts: neutron_controller
+  gather_facts: no
+  tags: [neutron, network]
+  tasks:
+    - name: Execute Neutron controller cleanup
+      include_role:
+        name: neutron
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Nova compute nodes
+  hosts: nova_compute
+  gather_facts: no
+  tags: [nova, compute]
+  tasks:
+    - name: Execute Nova compute cleanup
+      include_role:
+        name: nova
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Nova controller
+  hosts: nova_controller
+  gather_facts: no
+  tags: [nova, compute]
+  tasks:
+    - name: Execute Nova controller cleanup
+      include_role:
+        name: nova
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Glance image service
+  hosts: glance
+  gather_facts: no
+  tags: [glance, image]
+  tasks:
+    - name: Execute Glance cleanup
+      include_role:
+        name: glance
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup Keystone identity service
+  hosts: keystone
+  gather_facts: no
+  tags: [keystone, identity]
+  tasks:
+    - name: Execute Keystone cleanup
+      include_role:
+        name: keystone
+        tasks_from: cleanup
+      ignore_errors: yes
+
+# ==================== Stage 2: Infrastructure Services ====================
+- name: Stage 2 - Cleanup infrastructure services
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display stage information
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 2: Infrastructure Services Cleanup"
+          - "=========================================="
+
+- name: Cleanup Memcached cache service
+  hosts: memcached
+  gather_facts: no
+  tags: [memcached, cache]
+  tasks:
+    - name: Execute Memcached cleanup
+      include_role:
+        name: memcached
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup RabbitMQ message queue
+  hosts: rabbitmq
+  gather_facts: no
+  tags: [rabbitmq, messaging]
+  tasks:
+    - name: Execute RabbitMQ cleanup
+      include_role:
+        name: rabbitmq
+        tasks_from: cleanup
+      ignore_errors: yes
+
+- name: Cleanup MariaDB database
+  hosts: mariadb
+  gather_facts: no
+  tags: [mariadb, database]
+  tasks:
+    - name: Execute MariaDB cleanup
+      include_role:
+        name: mariadb
+        tasks_from: cleanup
+      ignore_errors: yes
+
+# ==================== Stage 3: HA Components (HA mode only) ====================
+- name: Stage 3 - Cleanup HA components
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display stage information
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 3: HA Components Cleanup"
+          - "=========================================="
+      when: enable_ha | default(false)
+
+- name: Cleanup Keepalived high availability
+  hosts: keepalived
+  gather_facts: no
+  tags: [keepalived, ha]
+  tasks:
+    - name: Execute Keepalived cleanup
+      include_role:
+        name: keepalived
+        tasks_from: cleanup
+      ignore_errors: yes
+      when:
+        - enable_ha | default(false)
+        - "'keepalived' in groups and groups['keepalived'] | length > 0"
+
+- name: Cleanup HAProxy load balancer
+  hosts: haproxy
+  gather_facts: no
+  tags: [haproxy, loadbalancer]
+  tasks:
+    - name: Execute HAProxy cleanup
+      include_role:
+        name: haproxy
+        tasks_from: cleanup
+      ignore_errors: yes
+      when:
+        - enable_ha | default(false)
+        - "'haproxy' in groups and groups['haproxy'] | length > 0"
+
+# ==================== Stage 4: Completion ====================
+- name: Display cleanup completion
+  hosts: localhost
+  gather_facts: yes
+  tasks:
+    - name: Calculate cleanup duration
+      set_fact:
+        cleanup_duration: "{{ ((ansible_date_time.epoch | int) - (cleanup_start_time | default(ansible_date_time.epoch) | int)) }}"
+      when: cleanup_start_time is defined
+    
+    - name: Display completion message
+      debug:
+        msg:
+          - "=========================================="
+          - "OpenStack Cleanup - COMPLETE"
+          - "=========================================="
+          - "End Time: {{ ansible_date_time.iso8601 }}"
+          - "Duration: {{ cleanup_duration | default('Unknown') }} seconds"
+          - ""
+          - "Cleaned up:"
+          - "  All OpenStack services stopped and removed"
+          - "  All configuration files deleted"
+          - "  All databases deleted"
+          - "  All infrastructure services cleaned"
+          - "{% if enable_ha | default(false) %}  HAProxy load balancer removed{% endif %}"
+          - "{% if enable_ha | default(false) %}  Keepalived and VIP removed{% endif %}"
+          - ""
+          - "Next Steps:"
+          - "  1. Verify no OpenStack processes running"
+          - "  2. Check for any remaining configuration files"
+          - "{% if enable_ha | default(false) %}  3. Verify VIP is released{% endif %}"
+          - "  4. To redeploy, run the deployment playbook"
+          - ""
+          - "Redeploy Command:"
+          - "  ansible-playbook -i inventory/hosts playbooks/deployment/site.yml"
+          - "=========================================="

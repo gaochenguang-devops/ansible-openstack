@@ -1,0 +1,74 @@
+---
+# Create Placement service, user and endpoints in Keystone
+
+- name: Create Placement user
+  shell: |
+    source /root/admin-openrc
+    openstack user show placement || \
+    openstack user create --domain default --password {{ placement_password }} placement
+  args:
+    executable: /bin/bash
+  register: placement_user
+  changed_when: "'placement' in placement_user.stdout and 'id' in placement_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Add admin role to Placement user
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user placement admin
+  args:
+    executable: /bin/bash
+  register: placement_role
+  changed_when: false
+  failed_when: placement_role.rc != 0 and 'already has role' not in placement_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Placement service
+  shell: |
+    source /root/admin-openrc
+    openstack service show placement || \
+    openstack service create --name placement --description "Placement API" placement
+  args:
+    executable: /bin/bash
+  register: placement_service
+  changed_when: "'placement' in placement_service.stdout and 'id' in placement_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Placement endpoint - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service placement --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne placement public http://{{ api_endpoint }}:8778
+  args:
+    executable: /bin/bash
+  register: placement_endpoint_public
+  changed_when: "'http' in placement_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Placement endpoint - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service placement --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne placement internal http://{{ api_endpoint }}:8778
+  args:
+    executable: /bin/bash
+  register: placement_endpoint_internal
+  changed_when: "'http' in placement_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Placement endpoint - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service placement --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne placement admin http://{{ api_endpoint }}:8778
+  args:
+    executable: /bin/bash
+  register: placement_endpoint_admin
+  changed_when: "'http' in placement_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true

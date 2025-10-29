@@ -1,0 +1,128 @@
+# OpenStack Ansible 主机清单
+# 适用于单节点或多节点部署，根据实际情况修改节点分配
+
+# ==================== 负载均衡层（HA 模式需要）====================
+# 如果不启用 HA，可以注释掉或删除这两个组
+[haproxy]
+# controller01 ansible_host=192.168.10.10 ansible_user=root priority=100
+# controller02 ansible_host=192.168.10.20 ansible_user=root priority=90
+
+[keepalived]
+# controller01 ansible_host=192.168.10.10 ansible_user=root priority=100
+# controller02 ansible_host=192.168.10.20 ansible_user=root priority=90
+
+# ==================== 数据库层 ====================
+[mariadb]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+# controller03 ansible_host=192.168.10.30 ansible_user=root
+
+# ==================== 消息队列层 ====================
+[rabbitmq]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+# controller03 ansible_host=192.168.10.30 ansible_user=root
+
+# ==================== 缓存层 ====================
+[memcached]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+# controller03 ansible_host=192.168.10.30 ansible_user=root
+
+# ==================== OpenStack 认证服务 ====================
+[keystone]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+# controller03 ansible_host=192.168.10.30 ansible_user=root
+
+# ==================== OpenStack 镜像服务 ====================
+[glance]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+
+# ==================== OpenStack Placement 服务（Stein+ 版本需要）====================
+[placement]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+
+# ==================== OpenStack 计算服务 - 控制节点 ====================
+[nova_controller]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多控制节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# ==================== OpenStack 网络服务 - 控制节点 ====================
+[neutron_controller]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多控制节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# ==================== OpenStack 网络服务 - 网络节点 ====================
+[neutron_network]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多网络节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# ==================== OpenStack 块存储服务 - 控制节点 ====================
+[cinder_controller]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多控制节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# ==================== OpenStack 计算服务 - 计算节点 ====================
+[nova_compute]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# 添加更多计算节点：
+# compute01 ansible_host=192.168.10.50 ansible_user=root
+# compute02 ansible_host=192.168.10.60 ansible_user=root
+
+# ==================== OpenStack 网络服务 - 计算节点 ====================
+[neutron_compute]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# 添加更多计算节点（与 nova_compute 对应）：
+# compute01 ansible_host=192.168.10.50 ansible_user=root
+# compute02 ansible_host=192.168.10.60 ansible_user=root
+
+# ==================== OpenStack 块存储服务 - 卷服务 ====================
+[cinder_volume]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# 或使用专用存储节点：
+# storage01 ansible_host=192.168.10.40 ansible_user=root
+
+# ==================== OpenStack 可选服务 ====================
+# 编排服务
+[heat]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+
+# Web 仪表板
+[horizon]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+
+# 对象存储 - 代理节点
+[swift_proxy]
+# controller01 ansible_host=192.168.10.10 ansible_user=root
+
+# 对象存储 - 存储节点
+[swift_storage]
+# storage01 ansible_host=192.168.10.40 ansible_user=root
+
+# ==================== 部署说明 ====================
+# 1. All-in-One 部署（单节点）：
+#    - 保持默认配置，所有服务在 controller01
+#    - 不启用 HAProxy 和 Keepalived
+#    - 设置 enable_ha: false
+#
+# 2. HA 部署（多节点）：
+#    - 取消注释 HA 相关的节点
+#    - 至少配置 3 个控制节点
+#    - 设置 enable_ha: true
+#    - 配置专用计算节点和存储节点
+#
+# 3. 部署命令：
+#    ansible-playbook -i inventory/hosts playbooks/deployment/site.yml
+#
+# 4. 验证清单：
+#    ansible-inventory -i inventory/hosts --list
+#    ansible all -i inventory/hosts -m ping

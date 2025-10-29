@@ -1,0 +1,72 @@
+---
+# Stage 4: Core Services
+# Deploy Glance, Placement, Nova Controller, and Neutron Controller
+
+- name: Deploy Glance image service
+  hosts: glance
+  gather_facts: yes
+  tags: core,glance
+  roles:
+    - glance
+
+- name: Deploy Placement service (Train+ only)
+  hosts: placement
+  gather_facts: yes
+  tags: core
+  tasks:
+    - name: Deploy Placement role
+      include_role:
+        name: placement
+      when: openstack_release in ['train', 'ussuri', 'victoria', 'wallaby']
+
+- name: Deploy Nova controller
+  hosts: nova_controller
+  gather_facts: yes
+  tags: core,nova_controller
+  roles:
+    - role: nova
+      nova_role: controller
+
+- name: Deploy Neutron controller
+  hosts: neutron_controller
+  gather_facts: yes
+  tags: core,neutron_controller
+  roles:
+    - role: neutron
+      neutron_role: controller
+
+- name: Deploy Neutron network node
+  hosts: neutron_network
+  gather_facts: yes
+  tags: core,neutron_network
+  roles:
+    - role: neutron
+      neutron_role: network
+
+- name: Verify core services
+  hosts: nova_controller[0]
+  gather_facts: no
+  run_once: true
+  tags: core
+  tasks:
+    - name: Check OpenStack services
+      shell: |
+        source /root/admin-openrc
+        openstack service list
+      register: service_list
+      changed_when: false
+      failed_when: false
+
+    - name: Show core services status
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 4: Core Services - COMPLETE"
+          - "=========================================="
+          - "Glance: {{ groups['glance'] | join(', ') }}"
+          - "Nova Controller: {{ groups['nova_controller'] | join(', ') }}"
+          - "Neutron Controller: {{ groups['neutron_controller'] | join(', ') }}"
+          - ""
+          - "Services Status:"
+          - "{{ service_list.stdout_lines | default(['Run: openstack service list']) }}"
+          - "=========================================="

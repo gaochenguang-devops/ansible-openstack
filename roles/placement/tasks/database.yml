@@ -1,0 +1,34 @@
+---
+# Create Placement database and user
+
+- name: Determine MariaDB host group
+  set_fact:
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'controller' }}"
+  run_once: true
+
+- name: Create Placement database
+  mysql_db:
+    name: placement
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+
+- name: Create Placement database user
+  mysql_user:
+    name: placement
+    password: "{{ placement_password }}"
+    priv: 'placement.*:ALL'
+    host: "{{ item }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  loop:
+    - localhost
+    - '%'
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+  no_log: true

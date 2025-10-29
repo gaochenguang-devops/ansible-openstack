@@ -1,0 +1,91 @@
+---
+# Stage 2: Infrastructure Services
+# Deploy database, message queue, cache, and HA components
+
+# ==================== HA Components (HA mode only) ====================
+# Note: Keepalived must be deployed before HAProxy to create VIP first
+# Otherwise HAProxy cannot bind to VIP and will fail to start
+
+- name: Deploy Keepalived for HA
+  hosts: keepalived
+  gather_facts: yes
+  tags: infrastructure,keepalived
+  tasks:
+    - name: Deploy Keepalived role
+      include_role:
+        name: keepalived
+      when: enable_ha | default(false)
+
+    - name: Wait for VIP to be active
+      wait_for:
+        host: "{{ vip_address }}"
+        port: 22
+        state: started
+        timeout: 30
+      when: enable_ha | default(false)
+      ignore_errors: yes
+
+    - name: Verify VIP is active
+      command: ip addr show
+      register: ip_addr_result
+      changed_when: false
+      when: enable_ha | default(false)
+
+    - name: Show VIP status
+      debug:
+        msg: "VIP {{ vip_address }} is {{ 'ACTIVE' if vip_address in ip_addr_result.stdout else 'NOT ACTIVE' }}"
+      when: enable_ha | default(false)
+
+- name: Deploy HAProxy load balancer
+  hosts: haproxy
+  gather_facts: yes
+  tags: infrastructure,haproxy
+  tasks:
+    - name: Deploy HAProxy role
+      include_role:
+        name: haproxy
+      when: enable_ha | default(false)
+
+# ==================== Database ====================
+- name: Deploy MariaDB database
+  hosts: mariadb
+  gather_facts: yes
+  tags: infrastructure,mariadb
+  roles:
+    - mariadb
+
+# ==================== Message Queue ====================
+- name: Deploy RabbitMQ message queue
+  hosts: rabbitmq
+  gather_facts: yes
+  tags: infrastructure,rabbitmq
+  roles:
+    - rabbitmq
+
+# ==================== Cache ====================
+- name: Deploy Memcached cache service
+  hosts: memcached
+  gather_facts: yes
+  tags: infrastructure,memcached
+  roles:
+    - memcached
+
+# ==================== Verification ====================
+- name: Verify infrastructure deployment
+  hosts: mariadb[0]
+  gather_facts: no
+  run_once: true
+  tags: infrastructure
+  tasks:
+    - name: Show infrastructure status
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 2: Infrastructure Services - COMPLETE"
+          - "=========================================="
+          - "Mode: {{ 'HA (High Availability)' if enable_ha | default(false) else 'Standalone' }}"
+          - "VIP: {{ vip_address if enable_ha | default(false) else 'N/A' }}"
+          - "MariaDB: {{ groups['mariadb'] | join(', ') }}"
+          - "RabbitMQ: {{ groups['rabbitmq'] | join(', ') }}"
+          - "Memcached: {{ groups['memcached'] | join(', ') }}"
+          - "=========================================="

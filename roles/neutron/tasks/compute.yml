@@ -33,11 +33,8 @@
     state: started
     enabled: yes
 
-- name: 重启 Nova 计算服务
-  systemd:
-    name: openstack-nova-compute
-    state: restarted
-  ignore_errors: yes
+# Note: Nova Compute service will be restarted by configure_nova.yml
+# when deploying Neutron Controller, which configures all Nova nodes
 
 - name: 显示计算节点服务状态
   debug:

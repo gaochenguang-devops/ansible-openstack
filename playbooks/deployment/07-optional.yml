@@ -1,0 +1,66 @@
+---
+# Stage 7: Optional Services
+# Deploy Heat, Horizon, and Swift (optional)
+
+- name: Deploy Heat orchestration service
+  hosts: heat
+  gather_facts: yes
+  tags: optional,heat
+  tasks:
+    - name: Deploy Heat role
+      include_role:
+        name: heat
+      when: "'heat' in groups and groups['heat'] | length > 0"
+
+- name: Deploy Horizon dashboard
+  hosts: horizon
+  gather_facts: yes
+  tags: optional,horizon
+  tasks:
+    - name: Deploy Horizon role
+      include_role:
+        name: horizon
+      when: "'horizon' in groups and groups['horizon'] | length > 0"
+
+- name: Deploy Swift proxy service
+  hosts: swift_proxy
+  gather_facts: yes
+  tags: optional,swift_proxy,swift
+  tasks:
+    - name: Deploy Swift proxy role
+      include_role:
+        name: swift
+      vars:
+        swift_role: proxy
+      when: "'swift_proxy' in groups and groups['swift_proxy'] | length > 0"
+
+- name: Deploy Swift storage service
+  hosts: swift_storage
+  gather_facts: yes
+  tags: optional,swift_storage,swift
+  tasks:
+    - name: Deploy Swift storage role
+      include_role:
+        name: swift
+      vars:
+        swift_role: storage
+      when: "'swift_storage' in groups and groups['swift_storage'] | length > 0"
+
+- name: Show optional services status
+  hosts: localhost
+  gather_facts: no
+  run_once: true
+  tags: optional
+  tasks:
+    - name: Display optional services summary
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 7: Optional Services - COMPLETE"
+          - "=========================================="
+          - "Heat: {{ 'DEPLOYED' if 'heat' in groups and groups['heat'] | length > 0 else 'SKIPPED' }}"
+          - "Horizon: {{ 'DEPLOYED' if 'horizon' in groups and groups['horizon'] | length > 0 else 'SKIPPED' }}"
+          - "Swift: {{ 'DEPLOYED' if 'swift_proxy' in groups and groups['swift_proxy'] | length > 0 else 'SKIPPED' }}"
+          - ""
+          - "{% if 'horizon' in groups and groups['horizon'] | length > 0 %}Horizon URL: http://{{ api_endpoint }}/dashboard{% endif %}"
+          - "=========================================="

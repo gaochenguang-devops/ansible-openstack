@@ -100,6 +100,20 @@
     group: apache
     mode: '0755'
 
+- name: 确保 /tmp 目录对 Apache 可写（用于文件上传）
+  file:
+    path: /tmp
+    state: directory
+    mode: '1777'
+
+- name: 创建 Horizon 上传临时目录
+  file:
+    path: /var/tmp/horizon-uploads
+    state: directory
+    owner: apache
+    group: apache
+    mode: '0755'
+
 - name: 创建 Policy 文件目录
   file:
     path: /etc/openstack-dashboard

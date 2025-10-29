@@ -80,6 +80,9 @@ mariadb_cluster_name: "openstack_cluster"
 mariadb_replication_user: "repl"
 mariadb_replication_password: "repl_pass"  # 🔧 高可用建议修改
 mariadb_wsrep_cluster_address: "gcomm://{% if 'mariadb' in groups %}{% for host in groups['mariadb'] %}{{ hostvars[host]['ansible_host'] }}{% if not loop.last %},{% endif %}{% endfor %}{% else %}{{ hostvars[groups['keystone'][0]]['ansible_host'] }}{% endif %}"
+mariadb_disable_remote_root: true
+mariadb_max_connections: 4096
+mariadb_innodb_buffer_pool_size: "1G"
 
 # RabbitMQ 集群配置
 rabbitmq_cluster_name: "openstack_rabbit"

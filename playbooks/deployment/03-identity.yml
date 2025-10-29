@@ -1,0 +1,39 @@
+---
+# Stage 3: Identity Service
+# Deploy Keystone authentication service
+
+- name: Deploy Keystone identity service
+  hosts: keystone
+  gather_facts: yes
+  tags: identity,keystone
+  roles:
+    - keystone
+
+- name: Verify identity service
+  hosts: keystone[0]
+  gather_facts: no
+  run_once: true
+  tags: identity
+  tasks:
+    - name: Test Keystone API
+      shell: |
+        source /root/admin-openrc
+        openstack token issue
+      register: token_test
+      changed_when: false
+      failed_when: false
+
+    - name: Show identity status
+      debug:
+        msg:
+          - "=========================================="
+          - "Stage 3: Identity Service - COMPLETE"
+          - "=========================================="
+          - "Keystone Endpoint: {{ keystone_endpoint }}"
+          - "Admin Domain: Default"
+          - "Admin User: admin"
+          - "API Status: {{ 'WORKING' if token_test.rc == 0 else 'CHECK REQUIRED' }}"
+          - ""
+          - "Admin credentials file: /root/admin-openrc"
+          - "Test command: source /root/admin-openrc && openstack token issue"
+          - "=========================================="

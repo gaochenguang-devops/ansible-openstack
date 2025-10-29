@@ -31,6 +31,8 @@
   delegate_to: "{{ groups[mariadb_group][0] }}"
   run_once: true
 
+# Placement database (Queens/Rocky/Stein only)
+# Train+ uses independent placement role
 - name: Create Placement database
   mysql_db:
     name: placement
@@ -40,6 +42,7 @@
     state: present
   delegate_to: "{{ groups[mariadb_group][0] }}"
   run_once: true
+  when: openstack_release in ['queens', 'rocky', 'stein']
 
 - name: Create Nova database user
   mysql_user:
@@ -74,3 +77,4 @@
   delegate_to: "{{ groups[mariadb_group][0] }}"
   run_once: true
   no_log: true
+  when: openstack_release in ['queens', 'rocky', 'stein']

@@ -1,0 +1,8 @@
+---
+# Sync Placement database
+
+- name: Sync Placement database
+  command: su -s /bin/sh -c "placement-manage db sync" placement
+  become: yes
+  run_once: true
+  ignore_errors: yes

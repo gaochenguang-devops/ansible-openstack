@@ -1,0 +1,13 @@
+---
+# Start Placement service
+
+- name: Enable and start httpd service
+  systemd:
+    name: httpd
+    state: started
+    enabled: yes
+
+- name: Restart httpd to load Placement API
+  systemd:
+    name: httpd
+    state: restarted

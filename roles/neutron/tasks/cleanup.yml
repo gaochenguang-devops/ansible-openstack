@@ -13,7 +13,7 @@
     - neutron-dhcp-agent
     - neutron-metadata-agent
     - neutron-l3-agent
-  when: "'controller' in group_names or 'neutron_controller' in group_names"
+  when: "'neutron_controller' in group_names"
   ignore_errors: yes
 
 - name: Stop Neutron services on network nodes
@@ -26,7 +26,7 @@
     - neutron-dhcp-agent
     - neutron-metadata-agent
     - neutron-l3-agent
-  when: "'network' in group_names or 'neutron_network' in group_names"
+  when: "'neutron_network' in group_names"
   ignore_errors: yes
 
 - name: Stop Neutron services on compute nodes
@@ -36,7 +36,7 @@
     enabled: no
   with_items:
     - neutron-linuxbridge-agent
-  when: "'compute' in group_names or 'neutron_compute' in group_names"
+  when: "'neutron_compute' in group_names"
   ignore_errors: yes
 
 - name: Remove Neutron packages on controller
@@ -84,8 +84,9 @@
     login_host: "{{ database_host | default('127.0.0.1') }}"
     login_user: root
     login_password: "{{ mariadb_root_password }}"
-  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  when: inventory_hostname == groups['neutron_controller'][0]
   ignore_errors: yes
+  run_once: true
 
 - name: Remove Neutron database user
   mysql_user:
@@ -95,7 +96,8 @@
     login_host: "{{ database_host | default('127.0.0.1') }}"
     login_user: root
     login_password: "{{ mariadb_root_password }}"
-  when: inventory_hostname == groups['controller'][0] or inventory_hostname == groups['keystone'][0]
+  when: inventory_hostname == groups['neutron_controller'][0]
+  run_once: true
   ignore_errors: yes
 
 - name: Remove Neutron configuration files
