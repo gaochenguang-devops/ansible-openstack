@@ -1,3 +1,0 @@
----
-# Swift 不使用 MariaDB，使用本地 SQLite 存储元数据
-# 此文件仅用于在 Keystone 中注册服务

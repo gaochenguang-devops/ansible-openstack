@@ -1,46 +1,202 @@
 ---
 # 在 Keystone 中注册 Swift 服务
 
+- name: 检查 Swift 用户是否存在
+  shell: |
+    source /root/admin-openrc
+    openstack user show swift -f value -c id 2>/dev/null
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  register: swift_user_check
+  failed_when: false
+  changed_when: false
+
 - name: 创建 Swift 用户
   shell: |
     source /root/admin-openrc
-    openstack user create --domain default --password {{ swift_password }} swift 2>/dev/null || \
+    openstack user create --domain default --password {{ swift_password }} swift
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  register: swift_user_create
+  when: swift_user_check.stdout == ''
+
+- name: 更新 Swift 用户密码
+  shell: |
+    source /root/admin-openrc
     openstack user set --password {{ swift_password }} swift
   args:
     executable: /bin/bash
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
-  register: swift_user_result
-  changed_when: "'Created' in swift_user_result.stdout"
+  when: swift_user_check.stdout != ''
+  changed_when: false
 
 - name: 添加 Swift 用户到 admin 角色
   shell: |
     source /root/admin-openrc
-    openstack role add --project service --user swift admin 2>/dev/null || true
+    openstack role assignment list --user swift --project service --role admin --names -f value -c Role | grep -q admin || \
+    openstack role add --project service --user swift admin
   args:
     executable: /bin/bash
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  register: swift_role_result
+  changed_when: "swift_role_result.rc == 0 and swift_role_result.stdout == ''"
+
+- name: 清理重复的未命名 object-store 服务
+  shell: |
+    source /root/admin-openrc
+    # 获取所有 object-store 服务，排除名称为 swift 的
+    for service_id in $(openstack service list --service object-store -f value -c ID -c Name | grep -v swift | awk '{print $1}'); do
+      if [ ! -z "$service_id" ]; then
+        # 删除端点
+        openstack endpoint list --service $service_id -f value -c ID 2>/dev/null | xargs -r -n1 openstack endpoint delete 2>/dev/null || true
+        # 删除服务
+        openstack service delete $service_id 2>/dev/null || true
+      fi
+    done
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  changed_when: false
+
+- name: 检查 Swift 服务是否存在
+  shell: |
+    source /root/admin-openrc
+    openstack service show swift -f value -c id 2>/dev/null
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  register: swift_service_check
+  failed_when: false
+  changed_when: false
 
 - name: 创建 Swift 服务
   shell: |
     source /root/admin-openrc
-    openstack service create --name swift --description "OpenStack Object Storage" object-store 2>/dev/null || \
-    openstack service show swift
+    openstack service create --name swift --description "OpenStack Object Storage" object-store
   args:
     executable: /bin/bash
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
-  register: swift_service_result
-  changed_when: "'Created' in swift_service_result.stdout"
+  register: swift_service_create
+  when: swift_service_check.stdout == ''
 
-- name: 创建 Swift 端点
+- name: 获取 Swift 服务 ID
   shell: |
     source /root/admin-openrc
-    openstack endpoint create --region RegionOne object-store public http://{{ api_endpoint }}:8080/v1/AUTH_%\(tenant_id\)s 2>/dev/null || true
-    openstack endpoint create --region RegionOne object-store internal http://{{ api_endpoint }}:8080/v1/AUTH_%\(tenant_id\)s 2>/dev/null || true
-    openstack endpoint create --region RegionOne object-store admin http://{{ api_endpoint }}:8080/v1 2>/dev/null || true
+    openstack service show swift -f value -c id
   args:
     executable: /bin/bash
   delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
+  register: swift_service_id_result
+  changed_when: false
+
+- name: 检查 Swift 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service {{ swift_service_id_result.stdout.strip() }} --interface public -f value -c ID -c URL 2>/dev/null
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  register: swift_endpoint_public_check
+  failed_when: false
+  changed_when: false
+
+- name: 创建 Swift 端点 - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region RegionOne {{ swift_service_id_result.stdout.strip() }} public 'http://{{ api_endpoint }}:8080/v1/AUTH_%(tenant_id)s'
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  when: swift_endpoint_public_check.stdout == ''
+
+- name: 更新 Swift 端点 - public
+  shell: |
+    source /root/admin-openrc
+    endpoint_id=$(echo "{{ swift_endpoint_public_check.stdout }}" | awk '{print $1}')
+    openstack endpoint set --url 'http://{{ api_endpoint }}:8080/v1/AUTH_%(tenant_id)s' $endpoint_id
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  when: swift_endpoint_public_check.stdout != '' and 'AUTH_%(tenant_id)s' not in swift_endpoint_public_check.stdout
+  changed_when: false
+
+- name: 检查 Swift 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service {{ swift_service_id_result.stdout.strip() }} --interface internal -f value -c ID -c URL 2>/dev/null
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  register: swift_endpoint_internal_check
+  failed_when: false
+  changed_when: false
+
+- name: 创建 Swift 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region RegionOne {{ swift_service_id_result.stdout.strip() }} internal 'http://{{ api_endpoint }}:8080/v1/AUTH_%(tenant_id)s'
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  when: swift_endpoint_internal_check.stdout == ''
+
+- name: 更新 Swift 端点 - internal
+  shell: |
+    source /root/admin-openrc
+    endpoint_id=$(echo "{{ swift_endpoint_internal_check.stdout }}" | awk '{print $1}')
+    openstack endpoint set --url 'http://{{ api_endpoint }}:8080/v1/AUTH_%(tenant_id)s' $endpoint_id
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  when: swift_endpoint_internal_check.stdout != '' and 'AUTH_%(tenant_id)s' not in swift_endpoint_internal_check.stdout
+  changed_when: false
+
+- name: 检查 Swift 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service {{ swift_service_id_result.stdout.strip() }} --interface admin -f value -c ID -c URL 2>/dev/null
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  register: swift_endpoint_admin_check
+  failed_when: false
+  changed_when: false
+
+- name: 创建 Swift 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint create --region RegionOne {{ swift_service_id_result.stdout.strip() }} admin http://{{ api_endpoint }}:8080/v1
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  when: swift_endpoint_admin_check.stdout == ''
+
+- name: 更新 Swift 端点 - admin
+  shell: |
+    source /root/admin-openrc
+    endpoint_id=$(echo "{{ swift_endpoint_admin_check.stdout }}" | awk '{print $1}')
+    openstack endpoint set --url "http://{{ api_endpoint }}:8080/v1" $endpoint_id
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+  when: swift_endpoint_admin_check.stdout != '' and 'http://{{ api_endpoint }}:8080/v1' not in swift_endpoint_admin_check.stdout
+  changed_when: false

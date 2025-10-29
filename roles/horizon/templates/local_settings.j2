@@ -57,6 +57,49 @@ OPENSTACK_HYPERVISOR_FEATURES = {
     'enable_quotas': True
 }
 
+# Image upload configuration - Enable all upload methods
+HORIZON_IMAGES_UPLOAD_MODE = 'direct'
+HORIZON_IMAGES_ALLOW_UPLOAD = True
+
+# Image format configuration
+OPENSTACK_IMAGE_BACKEND = {
+    'image_formats': [
+        ('', _('Select format')),
+        ('aki', _('AKI - Amazon Kernel Image')),
+        ('ami', _('AMI - Amazon Machine Image')),
+        ('ari', _('ARI - Amazon Ramdisk Image')),
+        ('docker', _('Docker')),
+        ('iso', _('ISO - Optical Disk Image')),
+        ('ova', _('OVA - Open Virtual Appliance')),
+        ('qcow2', _('QCOW2 - QEMU Emulator')),
+        ('raw', _('Raw')),
+        ('vdi', _('VDI - Virtual Disk Image')),
+        ('vhd', _('VHD - Virtual Hard Disk')),
+        ('vhdx', _('VHDX - Large Virtual Hard Disk')),
+        ('vmdk', _('VMDK - Virtual Machine Disk')),
+    ]
+}
+
+# Image custom properties
+IMAGE_CUSTOM_PROPERTY_TITLES = {
+    "architecture": _("Architecture"),
+    "kernel_id": _("Kernel ID"),
+    "ramdisk_id": _("Ramdisk ID"),
+    "image_state": _("Euca2ools state"),
+    "project_id": _("Project ID"),
+    "image_type": _("Image Type"),
+}
+
+# File upload size limits (5GB)
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5368709120
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5368709120
+
+# Allow temporary file upload
+FILE_UPLOAD_TEMP_DIR = '/tmp'
+FILE_UPLOAD_HANDLERS = [
+    'django.core.files.uploadhandler.TemporaryFileUploadHandler',
+]
+
 {% if service_deployed.cinder | default(true) %}
 OPENSTACK_CINDER_FEATURES = {
     'enable_backup': {{ 'True' if cinder_enable_backup else 'False' }},

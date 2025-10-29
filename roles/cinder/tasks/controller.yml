@@ -8,6 +8,7 @@
     executable: /bin/bash
   register: service_project
   changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder 用户
@@ -19,6 +20,7 @@
     executable: /bin/bash
   register: cinder_user
   changed_when: "'cinder' in cinder_user.stdout and 'id' in cinder_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 为 Cinder 用户分配 admin 角色
@@ -30,6 +32,7 @@
   register: cinder_role
   changed_when: false
   failed_when: cinder_role.rc != 0 and 'already has role' not in cinder_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v2 服务
@@ -41,6 +44,7 @@
     executable: /bin/bash
   register: cinderv2_service
   changed_when: "'volumev2' in cinderv2_service.stdout and 'id' in cinderv2_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v3 服务
@@ -52,6 +56,7 @@
     executable: /bin/bash
   register: cinderv3_service
   changed_when: "'volumev3' in cinderv3_service.stdout and 'id' in cinderv3_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v2 端点 - public
@@ -63,6 +68,7 @@
     executable: /bin/bash
   register: cinderv2_endpoint_public
   changed_when: "'http' in cinderv2_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v2 端点 - internal
@@ -74,6 +80,7 @@
     executable: /bin/bash
   register: cinderv2_endpoint_internal
   changed_when: "'http' in cinderv2_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v2 端点 - admin
@@ -85,6 +92,7 @@
     executable: /bin/bash
   register: cinderv2_endpoint_admin
   changed_when: "'http' in cinderv2_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v3 端点 - public
@@ -96,6 +104,7 @@
     executable: /bin/bash
   register: cinderv3_endpoint_public
   changed_when: "'http' in cinderv3_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v3 端点 - internal
@@ -107,6 +116,7 @@
     executable: /bin/bash
   register: cinderv3_endpoint_internal
   changed_when: "'http' in cinderv3_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Cinder v3 端点 - admin
@@ -118,6 +128,7 @@
     executable: /bin/bash
   register: cinderv3_endpoint_admin
   changed_when: "'http' in cinderv3_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 安装 Cinder 控制节点组件（逐个安装）

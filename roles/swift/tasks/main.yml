@@ -21,7 +21,7 @@
   include_vars: "packages/{{ openstack_release }}.yml"
   failed_when: false
 
-- name: 部署 Swift 代理节点
+- name: 部署 Swift 代理节点（配置文件）
   include_tasks: proxy.yml
   when: swift_is_proxy | bool
 
@@ -31,4 +31,8 @@
 
 - name: 构建 Swift Rings
   include_tasks: rings.yml
+  when: swift_is_proxy | bool or swift_is_storage | bool
+
+- name: 启动 Swift 服务
+  include_tasks: start_services.yml
   when: swift_is_proxy | bool or swift_is_storage | bool

@@ -1,4 +1,5 @@
 [DEFAULT]
+bind_ip = {{ ansible_host }}
 bind_port = 8080
 user = swift
 swift_dir = /etc/swift
@@ -16,7 +17,9 @@ operator_roles = admin,user
 
 [filter:authtoken]
 paste.filter_factory = keystonemiddleware.auth_token:filter_factory
+www_authenticate_uri = {{ keystone_endpoint }}
 auth_url = {{ keystone_endpoint }}
+auth_type = password
 project_domain_name = Default
 user_domain_name = Default
 project_name = service
@@ -24,6 +27,7 @@ username = swift
 password = {{ swift_password }}
 delay_auth_decision = True
 memcached_servers = {{ memcached_servers }}
+service_token_roles_required = True
 
 [filter:cache]
 use = egg:swift#memcache

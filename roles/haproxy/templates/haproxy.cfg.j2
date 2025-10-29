@@ -97,7 +97,6 @@ listen rabbitmq_mgmt
     bind {{ vip_address }}:15672
     mode http
     option httplog
-    option httpchk GET /api/healthchecks/node
     balance roundrobin
     timeout client  1m
     timeout server  1m
@@ -130,7 +129,6 @@ listen keystone_public
     bind {{ vip_address }}:5000
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% for host in groups['keystone'] %}
     server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:5000 check inter 2000 rise 2 fall 5
@@ -143,7 +141,6 @@ listen glance_api
     bind {{ vip_address }}:9292
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% for host in groups['glance'] %}
     server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:9292 check inter 2000 rise 2 fall 5
@@ -156,7 +153,6 @@ listen nova_api
     bind {{ vip_address }}:8774
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% for host in groups['nova_controller'] %}
     server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8774 check inter 2000 rise 2 fall 5
@@ -181,10 +177,21 @@ listen placement_api
     bind {{ vip_address }}:8778
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% for host in groups['nova_controller'] %}
     server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8778 check inter 2000 rise 2 fall 5
+{% endfor %}
+
+#---------------------------------------------------------------------
+# Nova Metadata API 负载均衡（重要！用于虚拟机元数据服务）
+#---------------------------------------------------------------------
+listen nova_metadata
+    bind {{ vip_address }}:8775
+    balance source
+    option tcpka
+    option tcplog
+{% for host in groups['nova_controller'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8775 check inter 2000 rise 2 fall 5
 {% endfor %}
 
 #---------------------------------------------------------------------
@@ -194,7 +201,6 @@ listen neutron_api
     bind {{ vip_address }}:9696
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% for host in groups['neutron_controller'] %}
     server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:9696 check inter 2000 rise 2 fall 5
@@ -207,11 +213,25 @@ listen cinder_api
     bind {{ vip_address }}:8776
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% for host in groups['cinder_controller'] %}
     server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8776 check inter 2000 rise 2 fall 5
 {% endfor %}
+
+#---------------------------------------------------------------------
+# Swift Object Storage API 负载均衡
+# Swift Proxy 监听在各节点的管理网 IP，HAProxy 监听在 VIP 上
+#---------------------------------------------------------------------
+listen swift_proxy
+    bind {{ vip_address }}:8080
+    balance source
+    option tcpka
+    option tcplog
+{% if 'swift_proxy' in groups %}
+{% for host in groups['swift_proxy'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:8080 check inter 2000 rise 2 fall 5
+{% endfor %}
+{% endif %}
 
 #---------------------------------------------------------------------
 # Heat API 负载均衡
@@ -220,7 +240,6 @@ listen heat_api
     bind {{ vip_address }}:8004
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% if 'heat' in groups %}
 {% for host in groups['heat'] %}
@@ -239,7 +258,6 @@ listen heat_cfn_api
     bind {{ vip_address }}:8000
     balance source
     option tcpka
-    option httpchk
     option tcplog
 {% if 'heat' in groups %}
 {% for host in groups['heat'] %}
@@ -258,7 +276,6 @@ listen horizon
     bind {{ vip_address }}:80
     balance source
     option tcpka
-    option httpchk
     option tcplog
     cookie SERVERID insert indirect nocache
 {% for host in groups['horizon'] %}

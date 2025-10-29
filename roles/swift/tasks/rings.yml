@@ -2,68 +2,159 @@
 # Swift Ring 构建
 # Ring 是 Swift 的核心，用于数据分布和定位
 
+- name: 计算存储设备总数
+  set_fact:
+    swift_total_devices: "{{ groups['swift_storage'] | length * (swift_storage_devices | length) }}"
+  run_once: true
+  delegate_to: "{{ groups['swift_proxy'][0] }}"
+
+- name: 确定实际副本数
+  set_fact:
+    swift_actual_replicas: "{{ [swift_replicas | int, swift_total_devices | int] | min }}"
+  run_once: true
+  delegate_to: "{{ groups['swift_proxy'][0] }}"
+
+- name: 显示 Ring 配置信息
+  debug:
+    msg:
+      - "存储节点数: {{ groups['swift_storage'] | length }}"
+      - "每节点设备数: {{ swift_storage_devices | length }}"
+      - "总设备数: {{ swift_total_devices }}"
+      - "配置副本数: {{ swift_replicas }}"
+      - "实际副本数: {{ swift_actual_replicas }}"
+  run_once: true
+  delegate_to: "{{ groups['swift_proxy'][0] }}"
+
+- name: 检查设备数量
+  fail:
+    msg: |
+      Swift 存储设备不足！
+      当前设备总数: {{ swift_total_devices }}
+      最少需要设备数: {{ swift_replicas }}
+      
+      解决方案：
+      1. 增加存储节点（在 inventory 的 [swift_storage] 组中添加）
+      2. 增加每节点的存储设备（修改 swift_storage_devices 变量）
+      3. 降低副本数（修改 swift_replicas 变量，测试环境可设为 1 或 2）
+  when: swift_total_devices | int < 1
+  run_once: true
+  delegate_to: "{{ groups['swift_proxy'][0] }}"
+
 - name: 创建 account.builder
   shell: |
     cd /etc/swift
-    swift-ring-builder account.builder create {{ swift_part_power }} {{ swift_replicas }} 1
+    if [ ! -f account.builder ]; then
+      swift-ring-builder account.builder create {{ swift_part_power }} {{ swift_actual_replicas }} {{ swift_min_part_hours | default(0) }}
+    fi
   args:
-    creates: /etc/swift/account.builder
+    executable: /bin/bash
   when: inventory_hostname == groups['swift_proxy'][0]
+  register: account_builder_result
+  changed_when: "'account.builder' in account_builder_result.stdout"
 
 - name: 创建 container.builder
   shell: |
     cd /etc/swift
-    swift-ring-builder container.builder create {{ swift_part_power }} {{ swift_replicas }} 1
+    if [ ! -f container.builder ]; then
+      swift-ring-builder container.builder create {{ swift_part_power }} {{ swift_actual_replicas }} {{ swift_min_part_hours | default(0) }}
+    fi
   args:
-    creates: /etc/swift/container.builder
+    executable: /bin/bash
   when: inventory_hostname == groups['swift_proxy'][0]
+  register: container_builder_result
+  changed_when: "'container.builder' in container_builder_result.stdout"
 
 - name: 创建 object.builder
   shell: |
     cd /etc/swift
-    swift-ring-builder object.builder create {{ swift_part_power }} {{ swift_replicas }} 1
+    if [ ! -f object.builder ]; then
+      swift-ring-builder object.builder create {{ swift_part_power }} {{ swift_actual_replicas }} {{ swift_min_part_hours | default(0) }}
+    fi
   args:
-    creates: /etc/swift/object.builder
+    executable: /bin/bash
   when: inventory_hostname == groups['swift_proxy'][0]
+  register: object_builder_result
+  changed_when: "'object.builder' in object_builder_result.stdout"
 
 - name: 添加存储设备到 account ring
   shell: |
     cd /etc/swift
     {% for host in groups['swift_storage'] %}
     {% for device in swift_storage_devices %}
-    swift-ring-builder account.builder add \
-      --region 1 --zone {{ loop.index0 + 1 }} \
-      --ip {{ hostvars[host]['ansible_host'] }} --port 6202 \
-      --device {{ device | basename }} --weight 100 || true
+    # 检查设备是否已存在
+    if ! swift-ring-builder account.builder search --ip {{ hostvars[host]['ansible_host'] }} --port 6202 --device {{ device | basename }} 2>/dev/null | grep -q 'id'; then
+      swift-ring-builder account.builder add \
+        --region 1 --zone {{ loop.index }} \
+        --ip {{ hostvars[host]['ansible_host'] }} --port 6202 \
+        --device {{ device | basename }} --weight 100
+      echo "Added device: {{ hostvars[host]['ansible_host'] }}:6202/{{ device | basename }}"
+    else
+      echo "Device already exists: {{ hostvars[host]['ansible_host'] }}:6202/{{ device | basename }}"
+    fi
     {% endfor %}
     {% endfor %}
+  args:
+    executable: /bin/bash
   when: inventory_hostname == groups['swift_proxy'][0]
+  register: account_ring_add
+  changed_when: "'Added device' in account_ring_add.stdout"
 
 - name: 添加存储设备到 container ring
   shell: |
     cd /etc/swift
     {% for host in groups['swift_storage'] %}
     {% for device in swift_storage_devices %}
-    swift-ring-builder container.builder add \
-      --region 1 --zone {{ loop.index0 + 1 }} \
-      --ip {{ hostvars[host]['ansible_host'] }} --port 6201 \
-      --device {{ device | basename }} --weight 100 || true
+    if ! swift-ring-builder container.builder search --ip {{ hostvars[host]['ansible_host'] }} --port 6201 --device {{ device | basename }} 2>/dev/null | grep -q 'id'; then
+      swift-ring-builder container.builder add \
+        --region 1 --zone {{ loop.index }} \
+        --ip {{ hostvars[host]['ansible_host'] }} --port 6201 \
+        --device {{ device | basename }} --weight 100
+      echo "Added device: {{ hostvars[host]['ansible_host'] }}:6201/{{ device | basename }}"
+    else
+      echo "Device already exists: {{ hostvars[host]['ansible_host'] }}:6201/{{ device | basename }}"
+    fi
     {% endfor %}
     {% endfor %}
+  args:
+    executable: /bin/bash
   when: inventory_hostname == groups['swift_proxy'][0]
+  register: container_ring_add
+  changed_when: "'Added device' in container_ring_add.stdout"
 
 - name: 添加存储设备到 object ring
   shell: |
     cd /etc/swift
     {% for host in groups['swift_storage'] %}
     {% for device in swift_storage_devices %}
-    swift-ring-builder object.builder add \
-      --region 1 --zone {{ loop.index0 + 1 }} \
-      --ip {{ hostvars[host]['ansible_host'] }} --port 6200 \
-      --device {{ device | basename }} --weight 100 || true
+    if ! swift-ring-builder object.builder search --ip {{ hostvars[host]['ansible_host'] }} --port 6200 --device {{ device | basename }} 2>/dev/null | grep -q 'id'; then
+      swift-ring-builder object.builder add \
+        --region 1 --zone {{ loop.index }} \
+        --ip {{ hostvars[host]['ansible_host'] }} --port 6200 \
+        --device {{ device | basename }} --weight 100
+      echo "Added device: {{ hostvars[host]['ansible_host'] }}:6200/{{ device | basename }}"
+    else
+      echo "Device already exists: {{ hostvars[host]['ansible_host'] }}:6200/{{ device | basename }}"
+    fi
     {% endfor %}
     {% endfor %}
+  args:
+    executable: /bin/bash
   when: inventory_hostname == groups['swift_proxy'][0]
+  register: object_ring_add
+  changed_when: "'Added device' in object_ring_add.stdout"
+
+- name: 设置 min_part_hours（测试环境）
+  shell: |
+    cd /etc/swift
+    swift-ring-builder account.builder set_min_part_hours {{ swift_min_part_hours | default(0) }}
+    swift-ring-builder container.builder set_min_part_hours {{ swift_min_part_hours | default(0) }}
+    swift-ring-builder object.builder set_min_part_hours {{ swift_min_part_hours | default(0) }}
+  args:
+    executable: /bin/bash
+  when: 
+    - inventory_hostname == groups['swift_proxy'][0]
+    - swift_min_part_hours is defined or swift_force_rebalance | default(false)
+  changed_when: false
 
 - name: 重平衡 rings
   shell: |
@@ -71,9 +162,23 @@
     swift-ring-builder account.builder rebalance
     swift-ring-builder container.builder rebalance
     swift-ring-builder object.builder rebalance
+  args:
+    executable: /bin/bash
   when: inventory_hostname == groups['swift_proxy'][0]
   register: rebalance_result
-  changed_when: "'Reassigned' in rebalance_result.stdout"
+  changed_when: "'Reassigned' in rebalance_result.stdout or 'rebalanced' in rebalance_result.stdout.lower()"
+  failed_when: 
+    - rebalance_result.rc != 0
+    - "'min_part_hours' not in rebalance_result.stdout"
+
+- name: 显示重平衡结果
+  debug:
+    msg: 
+      - "Ring 重平衡状态：{{ 'Success' if rebalance_result.rc == 0 else 'Skipped or Failed' }}"
+      - "{{ rebalance_result.stdout_lines | default([]) }}"
+  when: 
+    - inventory_hostname == groups['swift_proxy'][0]
+    - rebalance_result is defined
 
 - name: 分发 ring 文件到所有节点
   synchronize:
@@ -85,3 +190,24 @@
     - container.ring.gz
     - object.ring.gz
   when: inventory_hostname != groups['swift_proxy'][0]
+
+- name: 验证 ring 文件存在
+  stat:
+    path: /etc/swift/{{ item }}
+  register: ring_files
+  failed_when: not ring_files.stat.exists
+  loop:
+    - account.ring.gz
+    - container.ring.gz
+    - object.ring.gz
+
+- name: 设置 ring 文件权限
+  file:
+    path: /etc/swift/{{ item }}
+    owner: swift
+    group: swift
+    mode: '0644'
+  loop:
+    - account.ring.gz
+    - container.ring.gz
+    - object.ring.gz

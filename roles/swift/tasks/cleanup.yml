@@ -7,7 +7,7 @@
     state: stopped
   loop:
     - openstack-swift-proxy
-  when: swift_is_proxy | default(false)
+  when: "'swift_proxy' in group_names"
   ignore_errors: yes
 
 - name: 停止 Swift Storage 服务
@@ -28,7 +28,7 @@
     - openstack-swift-object-replicator
     - openstack-swift-object-updater
     - rsyncd
-  when: swift_is_storage | default(false)
+  when: "'swift_storage' in group_names"
   ignore_errors: yes
 
 - name: 卸载 Swift 软件包
@@ -38,16 +38,34 @@
       - openstack-swift-account
       - openstack-swift-container
       - openstack-swift-object
-      - python-swiftclient
     state: absent
   ignore_errors: yes
 
-- name: 卸载存储设备
+- name: 强制卸载存储设备
+  mount:
+    path: "/srv/node/{{ item | basename }}"
+    state: unmounted
+  loop: "{{ swift_storage_devices | default(['/dev/sdb', '/dev/sdc', '/dev/sdd']) }}"
+  when: "'swift_storage' in group_names"
+  ignore_errors: yes
+
+- name: 从 fstab 中删除存储设备
   mount:
     path: "/srv/node/{{ item | basename }}"
     state: absent
-  loop: "{{ swift_storage_devices | default([]) }}"
-  when: swift_is_storage | default(false)
+  loop: "{{ swift_storage_devices | default(['/dev/sdb', '/dev/sdc', '/dev/sdd']) }}"
+  when: "'swift_storage' in group_names"
+  ignore_errors: yes
+
+- name: 确保设备已卸载（备用方案）
+  shell: |
+    if mountpoint -q "/srv/node/{{ item | basename }}"; then
+      umount -f "/srv/node/{{ item | basename }}" 2>/dev/null || true
+    fi
+  args:
+    executable: /bin/bash
+  loop: "{{ swift_storage_devices | default(['/dev/sdb', '/dev/sdc', '/dev/sdd']) }}"
+  when: "'swift_storage' in group_names"
   ignore_errors: yes
 
 - name: 删除 Swift 配置文件
@@ -57,15 +75,48 @@
   loop:
     - /etc/swift
     - /var/cache/swift
-    - /srv/node
     - /etc/rsyncd.conf
   ignore_errors: yes
 
-- name: 删除 Swift 用户和服务
+- name: 删除存储设备挂载点目录
+  file:
+    path: "/srv/node/{{ item | basename }}"
+    state: absent
+  loop: "{{ swift_storage_devices | default(['/dev/sdb', '/dev/sdc', '/dev/sdd']) }}"
+  when: "'swift_storage' in group_names"
+  ignore_errors: yes
+
+- name: 删除主目录
+  file:
+    path: /srv/node
+    state: absent
+  when: "'swift_storage' in group_names"
+  ignore_errors: yes
+
+- name: 清理重复的 object-store 服务
   shell: |
     source /root/admin-openrc
-    openstack endpoint list --service swift -f value -c ID | xargs -r -n1 openstack endpoint delete
-    openstack service delete swift 2>/dev/null || true
+    # 获取所有 object-store 类型的服务
+    service_ids=$(openstack service list --service object-store -f value -c ID)
+    if [ ! -z "$service_ids" ]; then
+      for service_id in $service_ids; do
+        # 删除该服务的所有端点
+        openstack endpoint list --service $service_id -f value -c ID | xargs -r -n1 openstack endpoint delete
+        # 删除服务
+        openstack service delete $service_id
+      done
+    fi
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['keystone'][0] }}"
+  when: 
+    - "'swift_proxy' in group_names"
+    - inventory_hostname == groups['swift_proxy'][0]
+  ignore_errors: yes
+
+- name: 删除 Swift 用户
+  shell: |
+    source /root/admin-openrc
     openstack user delete swift 2>/dev/null || true
   args:
     executable: /bin/bash

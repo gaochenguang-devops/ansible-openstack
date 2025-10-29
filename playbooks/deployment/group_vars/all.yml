@@ -22,7 +22,7 @@
 #
 # ============================================================
 
-enable_ha: false  # 🔧 必须修改: false=简单部署, true=高可用部署
+enable_ha: true  # 🔧 必须修改: false=简单部署, true=高可用部署
 
 # ============================================================
 # 【必须修改】所有部署模式都需要修改的配置
@@ -119,8 +119,10 @@ swift_hash_suffix: "changeme_swift_hash_suffix_32"
 swift_storage_devices:
   - /dev/sdb
   - /dev/sdc
+  - /dev/sdd
 swift_replicas: 3
 swift_part_power: 10
+swift_min_part_hours: 0  # 测试环境设为 0，生产环境建议设为 1 或更高
 
 # Horizon 配置
 horizon_secret_key: "horizon_secret_key_change_me"

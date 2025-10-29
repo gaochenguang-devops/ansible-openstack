@@ -8,6 +8,7 @@
     executable: /bin/bash
   register: nova_user
   changed_when: "'nova' in nova_user.stdout and 'id' in nova_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 service 项目
@@ -19,6 +20,7 @@
     executable: /bin/bash
   register: service_project
   changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
   
@@ -31,6 +33,7 @@
   register: nova_role
   changed_when: false
   failed_when: nova_role.rc != 0 and 'already has role' not in nova_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Nova 服务
@@ -42,6 +45,7 @@
     executable: /bin/bash
   register: nova_service
   changed_when: "'compute' in nova_service.stdout and 'id' in nova_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Nova 端点 - public
@@ -53,6 +57,7 @@
     executable: /bin/bash
   register: nova_endpoint_public
   changed_when: "'http' in nova_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Nova 端点 - internal
@@ -64,6 +69,7 @@
     executable: /bin/bash
   register: nova_endpoint_internal
   changed_when: "'http' in nova_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Nova 端点 - admin
@@ -75,6 +81,7 @@
     executable: /bin/bash
   register: nova_endpoint_admin
   changed_when: "'http' in nova_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 # 注意: Placement 数据库和用户已在 MariaDB 角色中创建，无需重复创建
@@ -88,6 +95,7 @@
     executable: /bin/bash
   register: placement_user
   changed_when: "'placement' in placement_user.stdout and 'id' in placement_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 为 Placement 用户分配 admin 角色
@@ -99,6 +107,7 @@
   register: placement_role
   changed_when: false
   failed_when: placement_role.rc != 0 and 'already has role' not in placement_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Placement 服务
@@ -110,6 +119,7 @@
     executable: /bin/bash
   register: placement_service
   changed_when: "'placement' in placement_service.stdout and 'id' in placement_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Placement 端点 - public
@@ -121,6 +131,7 @@
     executable: /bin/bash
   register: placement_endpoint_public
   changed_when: "'http' in placement_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Placement 端点 - internal
@@ -132,6 +143,7 @@
     executable: /bin/bash
   register: placement_endpoint_internal
   changed_when: "'http' in placement_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Placement 端点 - admin
@@ -143,6 +155,7 @@
     executable: /bin/bash
   register: placement_endpoint_admin
   changed_when: "'http' in placement_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 安装 Nova 控制节点组件（逐个安装）
@@ -195,6 +208,20 @@
 
 - name: 配置 Nova（使用 ini_file 模式）
   include_tasks: configure.yml
+
+- name: 配置 Apache ServerName
+  lineinfile:
+    path: /etc/httpd/conf/httpd.conf
+    regexp: '^#?ServerName'
+    line: "ServerName {{ ansible_hostname }}"
+  notify: restart httpd
+
+- name: 配置 Apache 监听地址（避免与 HAProxy 冲突）
+  lineinfile:
+    path: /etc/httpd/conf/httpd.conf
+    regexp: '^Listen\s+80\s*$'
+    line: "Listen {{ ansible_host }}:80"
+  notify: restart httpd
 
 # Queens/Rocky/Stein: Placement 在 Nova 中
 - name: 配置 Nova Placement API (httpd) - Queens/Rocky/Stein

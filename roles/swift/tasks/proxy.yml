@@ -38,19 +38,3 @@
     owner: swift
     group: swift
     mode: '0640'
-
-- name: 启动并启用 Swift Proxy 服务
-  systemd:
-    name: "{{ item }}"
-    state: started
-    enabled: yes
-  loop:
-    - openstack-swift-proxy
-    - memcached
-
-- name: 等待 Swift Proxy 服务启动
-  wait_for:
-    host: "{{ ansible_host }}"
-    port: 8080
-    delay: 3
-    timeout: 30

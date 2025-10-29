@@ -38,8 +38,7 @@ controller03 ansible_host=192.168.10.30 ansible_user=root
 # ==================== OpenStack 控制层 ====================
 [keystone]
 controller01 ansible_host=192.168.10.10 ansible_user=root
-controller02 ansible_host=192.168.10.20 ansible_user=root
-controller03 ansible_host=192.168.10.30 ansible_user=root
+
 
 [glance]
 controller01 ansible_host=192.168.10.10 ansible_user=root
@@ -48,7 +47,7 @@ controller01 ansible_host=192.168.10.10 ansible_user=root
 [nova_controller]
 controller01 ansible_host=192.168.10.10 ansible_user=root
 controller02 ansible_host=192.168.10.20 ansible_user=root
-controller03 ansible_host=192.168.10.30 ansible_user=root
+
 
 [neutron_controller]
 controller03 ansible_host=192.168.10.30 ansible_user=root
@@ -60,21 +59,15 @@ controller03 ansible_host=192.168.10.30 ansible_user=root
 
 [heat]
 controller01 ansible_host=192.168.10.10 ansible_user=root
-controller02 ansible_host=192.168.10.20 ansible_user=root
-controller03 ansible_host=192.168.10.30 ansible_user=root
 
 [horizon]
 controller02 ansible_host=192.168.10.20 ansible_user=root
 
 # ==================== OpenStack 对象存储层 ====================
 [swift_proxy]
-controller01 ansible_host=192.168.10.10 ansible_user=root
 controller02 ansible_host=192.168.10.20 ansible_user=root
-controller03 ansible_host=192.168.10.30 ansible_user=root
 
 [swift_storage]
-controller01 ansible_host=192.168.10.10 ansible_user=root
-controller02 ansible_host=192.168.10.20 ansible_user=root
 controller03 ansible_host=192.168.10.30 ansible_user=root
 
 # ==================== OpenStack 计算层 ====================
@@ -91,7 +84,7 @@ controller02 ansible_host=192.168.10.20 ansible_user=root
 
 # ==================== OpenStack 存储层 ====================
 [cinder_volume]
-controller01 ansible_host=192.168.10.10 ansible_user=root
+controller02 ansible_host=192.168.10.20 ansible_user=root
 
 
 # ==================== 组合分组 ====================

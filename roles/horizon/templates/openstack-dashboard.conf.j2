@@ -3,6 +3,9 @@ WSGIDaemonProcess dashboard user=apache group=apache processes=3 threads=10 disp
 WSGIProcessGroup dashboard
 WSGIApplicationGroup dashboard
 
+# Allow large file uploads (5GB for image upload)
+LimitRequestBody 5368709120
+
 <Directory /usr/share/openstack-dashboard/openstack_dashboard/wsgi>
   Options All
   AllowOverride All

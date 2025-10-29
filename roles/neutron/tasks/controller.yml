@@ -8,6 +8,7 @@
     executable: /bin/bash
   register: service_project
   changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Neutron 用户
@@ -19,6 +20,7 @@
     executable: /bin/bash
   register: neutron_user
   changed_when: "'neutron' in neutron_user.stdout and 'id' in neutron_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 
@@ -31,6 +33,7 @@
   register: neutron_role
   changed_when: false
   failed_when: neutron_role.rc != 0 and 'already has role' not in neutron_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Neutron 服务
@@ -42,6 +45,7 @@
     executable: /bin/bash
   register: neutron_service
   changed_when: "'network' in neutron_service.stdout and 'id' in neutron_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Neutron 端点 - public
@@ -53,6 +57,7 @@
     executable: /bin/bash
   register: neutron_endpoint_public
   changed_when: "'http' in neutron_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Neutron 端点 - internal
@@ -64,6 +69,7 @@
     executable: /bin/bash
   register: neutron_endpoint_internal
   changed_when: "'http' in neutron_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Neutron 端点 - admin
@@ -75,6 +81,7 @@
     executable: /bin/bash
   register: neutron_endpoint_admin
   changed_when: "'http' in neutron_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 安装 Neutron 控制节点组件（逐个安装）

@@ -10,6 +10,7 @@
     executable: /bin/bash
   register: heat_user
   changed_when: "'heat' in heat_user.stdout and 'id' in heat_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 service 项目
@@ -21,6 +22,7 @@
     executable: /bin/bash
   register: service_project
   changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 为 Heat 用户分配 admin 角色
@@ -32,6 +34,7 @@
   register: heat_role
   changed_when: false
   failed_when: heat_role.rc != 0 and 'already has role' not in heat_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 heat_stack_owner 角色
@@ -43,6 +46,7 @@
     executable: /bin/bash
   register: heat_stack_owner_role
   changed_when: "'heat_stack_owner' in heat_stack_owner_role.stdout and 'id' in heat_stack_owner_role.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 heat_stack_user 角色
@@ -54,6 +58,7 @@
     executable: /bin/bash
   register: heat_stack_user_role
   changed_when: "'heat_stack_user' in heat_stack_user_role.stdout and 'id' in heat_stack_user_role.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat 服务
@@ -65,6 +70,7 @@
     executable: /bin/bash
   register: heat_service
   changed_when: "'orchestration' in heat_service.stdout and 'id' in heat_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat 端点 - public
@@ -76,6 +82,7 @@
     executable: /bin/bash
   register: heat_endpoint_public
   changed_when: "'http' in heat_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat 端点 - internal
@@ -87,6 +94,7 @@
     executable: /bin/bash
   register: heat_endpoint_internal
   changed_when: "'http' in heat_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat 端点 - admin
@@ -98,6 +106,7 @@
     executable: /bin/bash
   register: heat_endpoint_admin
   changed_when: "'http' in heat_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat CFN 服务
@@ -109,6 +118,7 @@
     executable: /bin/bash
   register: heat_cfn_service
   changed_when: "'cloudformation' in heat_cfn_service.stdout and 'id' in heat_cfn_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat CFN 端点 - public
@@ -120,6 +130,7 @@
     executable: /bin/bash
   register: heat_cfn_endpoint_public
   changed_when: "'http' in heat_cfn_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat CFN 端点 - internal
@@ -131,6 +142,7 @@
     executable: /bin/bash
   register: heat_cfn_endpoint_internal
   changed_when: "'http' in heat_cfn_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Heat CFN 端点 - admin
@@ -142,6 +154,7 @@
     executable: /bin/bash
   register: heat_cfn_endpoint_admin
   changed_when: "'http' in heat_cfn_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 heat domain
@@ -153,6 +166,7 @@
     executable: /bin/bash
   register: heat_domain
   changed_when: "'heat' in heat_domain.stdout and 'id' in heat_domain.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 heat_domain_admin 用户
@@ -164,6 +178,7 @@
     executable: /bin/bash
   register: heat_domain_admin_user
   changed_when: "'heat_domain_admin' in heat_domain_admin_user.stdout and 'id' in heat_domain_admin_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 为 heat_domain_admin 分配 admin 角色
@@ -175,6 +190,7 @@
   register: heat_domain_admin_role
   changed_when: false
   failed_when: heat_domain_admin_role.rc != 0 and 'already has role' not in heat_domain_admin_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 安装 Heat 组件（逐个安装）
@@ -228,6 +244,7 @@
     executable: /bin/bash
   register: heat_service_list
   changed_when: false
+  delegate_to: "{{ groups['keystone'][0] }}"
 
 - name: 显示 Heat 服务列表
   debug:

@@ -1,3 +1,14 @@
 [DEFAULT]
+# Nova metadata 服务地址
 nova_metadata_host = {{ api_endpoint }}
+nova_metadata_port = 8775
+nova_metadata_protocol = http
+
+# Metadata 代理共享密钥（必须与 nova.conf 中的一致）
 metadata_proxy_shared_secret = {{ metadata_secret }}
+
+# 代理工作进程数
+metadata_workers = 2
+
+# 缓存配置
+metadata_cache_url = memcache://{{ memcached_servers }}

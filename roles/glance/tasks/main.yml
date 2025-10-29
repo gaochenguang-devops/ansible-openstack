@@ -25,6 +25,7 @@
     executable: /bin/bash
   register: service_project
   changed_when: "'service' in service_project.stdout and 'id' in service_project.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Glance 用户
@@ -36,6 +37,7 @@
     executable: /bin/bash
   register: glance_user
   changed_when: "'glance' in glance_user.stdout and 'id' in glance_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 为 Glance 用户分配 admin 角色
@@ -47,6 +49,7 @@
   register: glance_role
   changed_when: false
   failed_when: glance_role.rc != 0 and 'already has role' not in glance_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Glance 服务
@@ -58,6 +61,7 @@
     executable: /bin/bash
   register: glance_service
   changed_when: "'image' in glance_service.stdout and 'id' in glance_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Glance 端点 - public
@@ -69,6 +73,7 @@
     executable: /bin/bash
   register: glance_endpoint_public
   changed_when: "'http' in glance_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Glance 端点 - internal
@@ -80,6 +85,7 @@
     executable: /bin/bash
   register: glance_endpoint_internal
   changed_when: "'http' in glance_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 创建 Glance 端点 - admin
@@ -91,6 +97,7 @@
     executable: /bin/bash
   register: glance_endpoint_admin
   changed_when: "'http' in glance_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
   run_once: true
 
 - name: 安装 Glance（逐个安装）

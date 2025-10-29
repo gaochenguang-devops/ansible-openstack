@@ -113,33 +113,3 @@
     name: rsyncd
     state: started
     enabled: yes
-
-- name: 启动并启用 Swift Storage 服务
-  systemd:
-    name: "{{ item }}"
-    state: started
-    enabled: yes
-  loop:
-    - openstack-swift-account
-    - openstack-swift-account-auditor
-    - openstack-swift-account-reaper
-    - openstack-swift-account-replicator
-    - openstack-swift-container
-    - openstack-swift-container-auditor
-    - openstack-swift-container-replicator
-    - openstack-swift-container-updater
-    - openstack-swift-object
-    - openstack-swift-object-auditor
-    - openstack-swift-object-replicator
-    - openstack-swift-object-updater
-
-- name: 等待 Swift Storage 服务启动
-  wait_for:
-    host: "{{ ansible_host }}"
-    port: "{{ item }}"
-    delay: 3
-    timeout: 30
-  loop:
-    - 6200  # object
-    - 6201  # container
-    - 6202  # account

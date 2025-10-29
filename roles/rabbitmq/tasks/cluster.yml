@@ -46,7 +46,6 @@
   command: rabbitmq-plugins enable rabbitmq_management
   register: enable_mgmt
   changed_when: "'already enabled' not in enable_mgmt.stdout"
-  when: inventory_hostname == groups['rabbitmq'][0]
 
 - name: 等待管理界面启动
   wait_for:
@@ -54,7 +53,6 @@
     port: 15672
     delay: 5
     timeout: 30
-  when: inventory_hostname == groups['rabbitmq'][0]
 
 - name: 停止 RabbitMQ 应用（准备加入集群）
   command: rabbitmqctl stop_app
