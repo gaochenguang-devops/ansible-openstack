@@ -100,19 +100,11 @@
     group: apache
     mode: '0755'
 
-- name: 确保 /tmp 目录对 Apache 可写（用于文件上传）
+- name: 确保 /tmp 目录权限正确（用于文件上传）
   file:
     path: /tmp
     state: directory
     mode: '1777'
-
-- name: 创建 Horizon 上传临时目录
-  file:
-    path: /var/tmp/horizon-uploads
-    state: directory
-    owner: apache
-    group: apache
-    mode: '0755'
 
 - name: 创建 Policy 文件目录
   file:
@@ -164,21 +156,14 @@
     force: no
   loop: "{{ policy_services | default(['keystone']) }}"
 
-- name: 重启 Apache 以加载 Heat Dashboard
+- name: 重启 Apache 以加载服务面板（Heat/Swift）
   systemd:
     name: httpd
     state: restarted
-  when: 
-    - service_deployed.heat | bool
-    - heat_ui_install is defined
-    - heat_ui_install.changed | default(false)
-
-- name: 重启 Apache 以加载 Swift 面板
-  systemd:
-    name: httpd
-    state: restarted
-  when: 
-    - service_deployed.swift | bool
+  when: >
+    (service_deployed.heat | bool and heat_ui_install is defined and heat_ui_install.changed | default(false))
+    or
+    (service_deployed.swift | bool)
 
 - name: Build enabled services list for display
   set_fact:

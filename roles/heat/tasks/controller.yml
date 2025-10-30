@@ -227,7 +227,7 @@
     - openstack-heat-api-cfn
     - openstack-heat-engine
 
-- name: 等待 Heat 服务启动
+- name: 等待 Heat 服务端口启动
   wait_for:
     port: "{{ item }}"
     host: "{{ ansible_host }}"
@@ -236,7 +236,22 @@
     - 8004
     - 8000
 
-- name: 验证 Heat 服务
+- name: 等待 Heat 服务完全启动（本地验证）
+  uri:
+    url: "http://{{ ansible_host }}:8004/"
+    status_code: 200,300,401,404
+    timeout: 5
+  register: heat_local_check
+  until: heat_local_check is succeeded
+  retries: 6
+  delay: 5
+
+- name: 额外等待时间（等待 HAProxy 健康检查通过）
+  pause:
+    seconds: 10
+  when: enable_ha | default(false)
+
+- name: 验证 Heat 服务（通过 VIP/本地）
   shell: |
     source /root/admin-openrc
     openstack orchestration service list
@@ -244,6 +259,9 @@
     executable: /bin/bash
   register: heat_service_list
   changed_when: false
+  until: heat_service_list.rc == 0
+  retries: 5
+  delay: 6
   delegate_to: "{{ groups['keystone'][0] }}"
 
 - name: 显示 Heat 服务列表
