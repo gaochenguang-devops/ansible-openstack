@@ -1,0 +1,32 @@
+---
+# Octavia Package Installation
+
+- name: Install Octavia control plane packages (one by one)
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - openstack-octavia-api
+    - openstack-octavia-health-manager
+    - openstack-octavia-housekeeping
+    - openstack-octavia-worker
+    - python-octaviaclient
+    - python2-octaviaclient
+  ignore_errors: yes
+  register: octavia_install_result
+
+- name: Display failed packages
+  debug:
+    msg: "Warning: Package {{ item.item }} installation failed"
+  loop: "{{ octavia_install_result.results }}"
+  when: item.failed | default(false)
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Display successfully installed packages
+  debug:
+    msg: "Successfully installed: {{ item.item }}"
+  loop: "{{ octavia_install_result.results }}"
+  when: item.changed | default(false)
+  loop_control:
+    label: "{{ item.item }}"

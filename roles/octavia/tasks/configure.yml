@@ -1,0 +1,92 @@
+---
+# Octavia 配置任务 - 使用 ini_file 模块（参考 Heat）
+
+- name: Get management network ID
+  shell: |
+    source /root/admin-openrc
+    openstack network show {{ octavia_mgmt_network_name }} -f value -c id
+  args:
+    executable: /bin/bash
+  register: mgmt_network_id
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['octavia'][0] }}"
+
+- name: Get security group ID
+  shell: |
+    source /root/admin-openrc
+    openstack security group show {{ octavia_sec_group_name }} -f value -c id
+  args:
+    executable: /bin/bash
+  register: sec_group_id
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['octavia'][0] }}"
+
+- name: Get Amphora flavor ID
+  shell: |
+    source /root/admin-openrc
+    openstack flavor show {{ octavia_amp_flavor_name }} -f value -c id
+  args:
+    executable: /bin/bash
+  register: flavor_id
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['octavia'][0] }}"
+
+- name: Deploy Octavia base configuration file
+  template:
+    src: octavia-base.conf.j2
+    dest: /etc/octavia/octavia.conf
+    owner: root
+    group: octavia
+    mode: '0640'
+    force: no  # Do not overwrite if file exists
+
+- name: Configure Octavia common options
+  ini_file:
+    path: /etc/octavia/octavia.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop: "{{ octavia_config }}"
+  notify: restart octavia services
+
+- name: Configure Octavia dynamic options (from OpenStack)
+  ini_file:
+    path: /etc/octavia/octavia.conf
+    section: controller_worker
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: no
+  loop:
+    - { option: 'amp_flavor_id', value: '{{ flavor_id.stdout }}' }
+    - { option: 'amp_boot_network_list', value: '{{ mgmt_network_id.stdout }}' }
+    - { option: 'amp_secgroup_list', value: '{{ sec_group_id.stdout }}' }
+  notify: restart octavia services
+
+- name: Set configuration file permissions
+  file:
+    path: /etc/octavia/octavia.conf
+    owner: root
+    group: octavia
+    mode: '0640'
+
+- name: Sync Octavia database
+  shell: |
+    octavia-db-manage upgrade head
+  args:
+    executable: /bin/bash
+  when: inventory_hostname == groups['octavia'][0]
+  register: octavia_db_sync
+  changed_when: "'Running upgrade' in octavia_db_sync.stdout"
+
+- name: Display configuration status
+  debug:
+    msg:
+      - "Octavia configuration completed"
+      - "Management network ID: {{ mgmt_network_id.stdout }}"
+      - "Security group ID: {{ sec_group_id.stdout }}"
+      - "Flavor ID: {{ flavor_id.stdout }}"
+      - "Database sync: {{ 'Completed' if octavia_db_sync.changed else 'Already up to date' }}"

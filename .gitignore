@@ -10,3 +10,5 @@ __pycache__/
 *.swo
 *~
 /tmp/
+roles/octavia/files/test-only-amphora-x64-haproxy-ubuntu-bionic.qcow2
+

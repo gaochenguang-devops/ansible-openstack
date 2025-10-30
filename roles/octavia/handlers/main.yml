@@ -1,0 +1,33 @@
+---
+# Octavia Service Handlers
+
+- name: restart octavia services
+  systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - octavia-api
+    - octavia-worker
+    - octavia-health-manager
+    - octavia-housekeeping
+  ignore_errors: yes
+
+- name: restart octavia api
+  systemd:
+    name: octavia-api
+    state: restarted
+
+- name: restart octavia worker
+  systemd:
+    name: octavia-worker
+    state: restarted
+
+- name: restart octavia health-manager
+  systemd:
+    name: octavia-health-manager
+    state: restarted
+
+- name: restart octavia housekeeping
+  systemd:
+    name: octavia-housekeeping
+    state: restarted

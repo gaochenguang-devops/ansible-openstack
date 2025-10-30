@@ -100,6 +100,12 @@ controller01 ansible_host=192.168.10.10 ansible_user=root
 [horizon]
 controller01 ansible_host=192.168.10.10 ansible_user=root
 
+# 负载均衡服务（替代已废弃的 LBaaS）
+[octavia]
+controller01 ansible_host=192.168.10.10 ansible_user=root
+# HA 模式添加更多控制节点：
+# controller02 ansible_host=192.168.10.20 ansible_user=root
+
 # 对象存储 - 代理节点
 [swift_proxy]
 # controller01 ansible_host=192.168.10.10 ansible_user=root
@@ -107,6 +113,22 @@ controller01 ansible_host=192.168.10.10 ansible_user=root
 # 对象存储 - 存储节点
 [swift_storage]
 # storage01 ansible_host=192.168.10.40 ansible_user=root
+
+# ==================== 逻辑分组 ====================
+# 控制节点组（包含所有控制服务）
+[controller:children]
+mariadb
+rabbitmq
+memcached
+keystone
+glance
+placement
+nova_controller
+neutron_controller
+cinder_controller
+heat
+horizon
+octavia
 
 # ==================== 部署说明 ====================
 # 1. All-in-One 部署（单节点）：

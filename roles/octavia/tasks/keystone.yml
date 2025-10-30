@@ -1,0 +1,74 @@
+---
+# Octavia Keystone Service Setup
+
+- name: Create Octavia service user
+  shell: |
+    source /root/admin-openrc
+    openstack user show octavia || \
+    openstack user create --domain default --password {{ octavia_password }} octavia
+  args:
+    executable: /bin/bash
+  register: octavia_user
+  changed_when: "'octavia' in octavia_user.stdout and 'id' in octavia_user.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Add admin role to Octavia user
+  shell: |
+    source /root/admin-openrc
+    openstack role add --project service --user octavia admin
+  args:
+    executable: /bin/bash
+  register: octavia_role
+  changed_when: false
+  failed_when: octavia_role.rc != 0 and 'already has role' not in octavia_role.stderr
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Octavia service
+  shell: |
+    source /root/admin-openrc
+    openstack service show octavia || \
+    openstack service create --name octavia --description "OpenStack Load Balancer" load-balancer
+  args:
+    executable: /bin/bash
+  register: octavia_service
+  changed_when: "'load-balancer' in octavia_service.stdout and 'id' in octavia_service.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Octavia endpoint - public
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service load-balancer --interface public -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne load-balancer public http://{{ api_endpoint }}:9876
+  args:
+    executable: /bin/bash
+  register: octavia_endpoint_public
+  changed_when: "'http' in octavia_endpoint_public.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Octavia endpoint - internal
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service load-balancer --interface internal -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne load-balancer internal http://{{ api_endpoint }}:9876
+  args:
+    executable: /bin/bash
+  register: octavia_endpoint_internal
+  changed_when: "'http' in octavia_endpoint_internal.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true
+
+- name: Create Octavia endpoint - admin
+  shell: |
+    source /root/admin-openrc
+    openstack endpoint list --service load-balancer --interface admin -f value -c ID | grep -q . || \
+    openstack endpoint create --region RegionOne load-balancer admin http://{{ api_endpoint }}:9876
+  args:
+    executable: /bin/bash
+  register: octavia_endpoint_admin
+  changed_when: "'http' in octavia_endpoint_admin.stdout"
+  delegate_to: "{{ groups['keystone'][0] }}"
+  run_once: true

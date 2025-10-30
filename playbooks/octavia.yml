@@ -1,0 +1,80 @@
+---
+# Octavia Load Balancing Service Deployment Playbook
+# 
+# This playbook deploys OpenStack Octavia service which replaces
+# the deprecated LBaaS v2 for load balancing functionality.
+#
+# Prerequisites:
+#   - Keystone, Nova, Neutron, Glance must be deployed
+#   - MariaDB and RabbitMQ must be running
+#
+# Usage:
+#   ansible-playbook -i inventory playbooks/octavia.yml
+
+- name: Deploy Octavia Load Balancing Service
+  hosts: octavia
+  become: yes
+  
+  pre_tasks:
+    - name: Verify required services are available
+      shell: |
+        source /root/admin-openrc
+        openstack service list | grep -E '(keystone|nova|neutron|glance)'
+      args:
+        executable: /bin/bash
+      register: required_services
+      failed_when: required_services.rc != 0
+      changed_when: false
+    
+    - name: Display prerequisite check
+      debug:
+        msg:
+          - "=========================================="
+          - "Prerequisite Check"
+          - "=========================================="
+          - "Required services verified:"
+          - "{{ required_services.stdout_lines }}"
+          - "=========================================="
+  
+  roles:
+    - octavia
+  
+  post_tasks:
+    - name: Display post-deployment information
+      debug:
+        msg:
+          - "=========================================="
+          - "Octavia Deployment Summary"
+          - "=========================================="
+          - "✅ Octavia services deployed"
+          - "✅ Amphora resources configured"
+          - ""
+          - "Access Information:"
+          - "  API: http://{{ api_endpoint }}:9876"
+          - ""
+          - "Quick Start Guide:"
+          - "  1. Create a load balancer:"
+          - "     openstack loadbalancer create --name my-lb --vip-subnet-id <subnet-id>"
+          - ""
+          - "  2. Create a listener:"
+          - "     openstack loadbalancer listener create --name my-listener \\"
+          - "       --protocol HTTP --protocol-port 80 my-lb"
+          - ""
+          - "  3. Create a pool:"
+          - "     openstack loadbalancer pool create --name my-pool \\"
+          - "       --lb-algorithm ROUND_ROBIN --listener my-listener --protocol HTTP"
+          - ""
+          - "  4. Add members:"
+          - "     openstack loadbalancer member create --subnet-id <subnet-id> \\"
+          - "       --address <backend-ip> --protocol-port 80 my-pool"
+          - ""
+          - ""
+          - "Octavia Dashboard:"
+          - "  To enable Octavia Dashboard, re-run the Horizon playbook:"
+          - "  ansible-playbook -i inventory playbooks/horizon.yml"
+          - "  The dashboard will auto-detect Octavia and install the UI plugin"
+          - ""
+          - "Documentation:"
+          - "  See roles/octavia/README.md for detailed usage"
+          - "  See roles/neutron/OCTAVIA_MIGRATION.md for migration guide"
+          - "=========================================="

@@ -73,7 +73,7 @@ neutron_ml2_config:
   - { section: 'ml2', option: 'extension_drivers', value: 'port_security' }
   
   # [ml2_type_flat] 段
-  - { section: 'ml2_type_flat', option: 'flat_networks', value: 'provider' }
+  - { section: 'ml2_type_flat', option: 'flat_networks', value: "provider{% if octavia_enabled | default(false) %},octavia-mgmt{% endif %}" }
   
   # [ml2_type_vxlan] 段
   - { section: 'ml2_type_vxlan', option: 'vni_ranges', value: '1:1000' }

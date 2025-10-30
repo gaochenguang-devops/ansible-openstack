@@ -1,6 +1,12 @@
 ---
-# ==================== Service Detection ====================
-- name: Detect deployed OpenStack services from inventory
+# ==========================================
+# Horizon Dashboard Installation - Main
+# ==========================================
+# This is the main entry point for Horizon installation.
+# Complex tasks are organized in separate files for better maintainability.
+
+# Step 1: Detect deployed services
+- name: Detect deployed OpenStack services
   set_fact:
     service_deployed:
       keystone: "{{ 'keystone' in groups }}"
@@ -11,50 +17,34 @@
       heat: "{{ 'heat' in groups }}"
       swift: "{{ 'swift_proxy' in groups or 'swift_storage' in groups }}"
       manila: "{{ 'manila' in groups }}"
+      octavia: "{{ 'octavia' in groups }}"
   run_once: true
 
-- name: Display detected services
-  debug:
-    msg:
-      - "=========================================="
-      - "Detected OpenStack Services:"
-      - "=========================================="
-      - "Keystone: {{ service_deployed.keystone }}"
-      - "Glance: {{ service_deployed.glance }}"
-      - "Nova: {{ service_deployed.nova }}"
-      - "Neutron: {{ service_deployed.neutron }}"
-      - "Cinder: {{ service_deployed.cinder }}"
-      - "Heat: {{ service_deployed.heat }}"
-      - "Swift: {{ service_deployed.swift }}"
-      - "Manila: {{ service_deployed.manila }}"
-      - "=========================================="
-  run_once: true
-
-# ==================== Package Installation ====================
-- name: 安装 Horizon Dashboard
+# Step 2: Install Horizon core package
+- name: Install Horizon Dashboard
   yum:
-    name:
-      - openstack-dashboard
+    name: openstack-dashboard
     state: present
 
-- name: 安装 Heat Dashboard 插件（当检测到 Heat 服务时）
-  yum:
-    name:
-      - openstack-heat-ui
-    state: present
-  ignore_errors: yes
-  when: service_deployed.heat | bool
-  register: heat_ui_install
+# Step 3: Install Dashboard plugins
+- name: Install Heat Dashboard Plugin
+  include_tasks: heat.yml
+  when: service_deployed.heat | default(false)
 
-- name: 显示 Heat UI 安装结果
-  debug:
-    msg:
-      - "Heat 服务检测: {{ service_deployed.heat | bool }}"
-      - "Heat UI 安装状态: {{ 'Success' if heat_ui_install.rc | default(1) == 0 else 'Skipped or Failed' }}"
-      - "注意: Queens/Rocky/Stein 版本 Heat UI 已内置，Train+ 需要单独安装"
-  when: service_deployed.heat | bool
+- name: Install FWaaS Dashboard Plugin
+  include_tasks: fwaas.yml
+  when: neutron_enable_fwaas | default(false)
 
-- name: 配置 Horizon
+- name: Install LBaaS Dashboard Plugin
+  include_tasks: lbaas.yml
+  when: neutron_enable_lbaas | default(false)
+
+- name: Install Octavia Dashboard Plugin
+  include_tasks: octavia.yml
+  when: service_deployed.octavia | default(false)
+
+# Step 4: Configure Horizon
+- name: Configure Horizon settings
   template:
     src: local_settings.j2
     dest: /etc/openstack-dashboard/local_settings
@@ -63,100 +53,16 @@
     mode: '0640'
   notify: restart httpd
 
-- name: 配置 Apache ServerName
-  lineinfile:
-    path: /etc/httpd/conf/httpd.conf
-    regexp: '^#?ServerName'
-    line: "ServerName {{ ansible_hostname }}"
-  notify: restart httpd
+# Step 5: Configure Apache
+- name: Configure Apache for Horizon
+  include_tasks: apache.yml
 
-- name: 配置 Apache 监听地址（避免与 HAProxy 冲突）
-  lineinfile:
-    path: /etc/httpd/conf/httpd.conf
-    regexp: '^Listen\s+80\s*$'
-    line: "Listen {{ ansible_host }}:80"
-  notify: restart httpd
+# Step 6: Setup Policy files
+- name: Setup service policy files
+  include_tasks: policy.yml
 
-- name: 配置 Apache for Horizon
-  template:
-    src: openstack-dashboard.conf.j2
-    dest: /etc/httpd/conf.d/openstack-dashboard.conf
-    owner: root
-    group: root
-    mode: '0644'
-  notify: restart httpd
-
-- name: 确保 Apache 已启动
-  systemd:
-    name: httpd
-    state: started
-    enabled: yes
-
-- name: 创建 Horizon 会话目录
-  file:
-    path: /var/lib/openstack-dashboard
-    state: directory
-    owner: apache
-    group: apache
-    mode: '0755'
-
-- name: 确保 /tmp 目录权限正确（用于文件上传）
-  file:
-    path: /tmp
-    state: directory
-    mode: '1777'
-
-- name: 创建 Policy 文件目录
-  file:
-    path: /etc/openstack-dashboard
-    state: directory
-    owner: root
-    group: apache
-    mode: '0755'
-
-- name: Build policy file check list based on deployed services
-  set_fact:
-    policy_services: "{{ policy_services | default([]) + [item.key] }}"
-  loop:
-    - { key: 'keystone', deployed: "{{ service_deployed.keystone }}" }
-    - { key: 'glance', deployed: "{{ service_deployed.glance }}" }
-    - { key: 'nova', deployed: "{{ service_deployed.nova }}" }
-    - { key: 'neutron', deployed: "{{ service_deployed.neutron }}" }
-    - { key: 'cinder', deployed: "{{ service_deployed.cinder }}" }
-    - { key: 'heat', deployed: "{{ service_deployed.heat }}" }
-    - { key: 'swift', deployed: "{{ service_deployed.swift }}" }
-  when: item.deployed | bool
-
-- name: 检查服务 Policy 文件是否存在
-  stat:
-    path: "/etc/{{ item }}/policy.json"
-  register: service_policy_files
-  loop: "{{ policy_services | default(['keystone']) }}"
-  ignore_errors: yes
-
-- name: 复制服务 Policy 文件到 Dashboard
-  copy:
-    src: "/etc/{{ item.item }}/policy.json"
-    dest: "/etc/openstack-dashboard/{{ item.item }}_policy.json"
-    remote_src: yes
-    owner: root
-    group: apache
-    mode: '0644'
-  loop: "{{ service_policy_files.results }}"
-  when: item.stat.exists | default(false)
-  ignore_errors: yes
-
-- name: 创建默认空 Policy 文件
-  copy:
-    content: "{}"
-    dest: "/etc/openstack-dashboard/{{ item }}_policy.json"
-    owner: root
-    group: apache
-    mode: '0644'
-    force: no
-  loop: "{{ policy_services | default(['keystone']) }}"
-
-- name: 重启 Apache 以加载服务面板（Heat/Swift）
+# Step 7: Restart Apache if plugins changed
+- name: Restart Apache for Dashboard plugins
   systemd:
     name: httpd
     state: restarted
@@ -164,15 +70,15 @@
     (service_deployed.heat | bool and heat_ui_install is defined and heat_ui_install.changed | default(false))
     or
     (service_deployed.swift | bool)
+    or
+    (neutron_enable_fwaas | default(false) and ((fwaas_ui_install_pip is defined and fwaas_ui_install_pip.changed | default(false)) or (fwaas_ui_install_yum is defined and fwaas_ui_install_yum.changed | default(false))))
+    or
+    (service_deployed.octavia | bool and octavia_ui_install is defined and octavia_ui_install.changed | default(false))
 
-- name: Build enabled services list for display
+# Step 8: Display deployment information
+- name: Build enabled services list
   set_fact:
-    enabled_services_display: []
-  run_once: true
-
-- name: Add enabled services to display list
-  set_fact:
-    enabled_services_display: "{{ enabled_services_display + [item.name] }}"
+    enabled_services_display: "{{ enabled_services_display | default([]) + [item.name] }}"
   loop:
     - { name: 'Compute (Nova)', deployed: "{{ service_deployed.nova }}" }
     - { name: 'Image (Glance)', deployed: "{{ service_deployed.glance }}" }
@@ -181,23 +87,24 @@
     - { name: 'Orchestration (Heat)', deployed: "{{ service_deployed.heat }}" }
     - { name: 'Object Store (Swift)', deployed: "{{ service_deployed.swift }}" }
     - { name: 'Share (Manila)', deployed: "{{ service_deployed.manila }}" }
+    - { name: 'Load Balancer (Octavia)', deployed: "{{ service_deployed.octavia | default(false) }}" }
+    - { name: 'Firewall (FWaaS)', deployed: "{{ neutron_enable_fwaas | default(false) }}" }
+    - { name: 'Load Balancer (LBaaS - Deprecated)', deployed: "{{ neutron_enable_lbaas | default(false) }}" }
   when: item.deployed | bool
   run_once: true
 
-- name: 显示 Horizon 访问信息
+- name: Display Horizon access information
   debug:
     msg:
       - "=========================================="
-      - "Horizon Dashboard 安装完成！"
+      - "Horizon Dashboard Installation Complete"
       - "=========================================="
-      - "访问地址: http://{{ api_endpoint }}/dashboard"
-      - "用户名: admin"
-      - "密码: {{ keystone_admin_password }}"
-      - "域: Default"
+      - "URL: http://{{ api_endpoint }}/dashboard"
+      - "Username: admin"
+      - "Password: {{ keystone_admin_password }}"
+      - "Domain: Default"
       - ""
-      - "已启用服务面板:"
+      - "Enabled Service Panels:"
       - "{{ enabled_services_display | map('regex_replace', '^(.*)$', '  - \\1') | list | join('\n') }}"
-      - ""
-      - "注意: 仅显示已部署的服务面板"
       - "=========================================="
   run_once: true

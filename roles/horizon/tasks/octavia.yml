@@ -1,0 +1,18 @@
+---
+# Octavia Dashboard Plugin Installation
+
+- name: Install Octavia Dashboard plugin
+  yum:
+    name: openstack-octavia-ui
+    state: present
+  ignore_errors: yes
+  when: service_deployed.octavia | default(false)
+  register: octavia_ui_install
+
+- name: Display Octavia UI installation result
+  debug:
+    msg:
+      - "Octavia service detected: {{ service_deployed.octavia | default(false) }}"
+      - "Octavia Dashboard status: {{ 'Installed' if (octavia_ui_install is defined and octavia_ui_install.changed | default(false)) else 'Already installed or skipped' }}"
+      - "Dashboard location: Project → Network → Load Balancers"
+  when: service_deployed.octavia | default(false)

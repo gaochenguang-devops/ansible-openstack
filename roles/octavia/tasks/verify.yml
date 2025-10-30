@@ -1,0 +1,48 @@
+---
+# Octavia Deployment Verification
+
+- name: Check Octavia service status
+  shell: |
+    source /root/admin-openrc
+    openstack loadbalancer list 2>&1
+  args:
+    executable: /bin/bash
+  register: octavia_lb_list
+  changed_when: false
+  failed_when: false
+
+- name: Check Octavia Amphora list
+  shell: |
+    source /root/admin-openrc
+    openstack loadbalancer amphora list 2>&1
+  args:
+    executable: /bin/bash
+  register: octavia_amphora_list
+  changed_when: false
+  failed_when: false
+
+- name: Check Octavia API endpoint
+  uri:
+    url: "http://{{ api_endpoint }}:9876"
+    method: GET
+    status_code: [200, 300, 401]
+    timeout: 10
+  register: octavia_api_check
+  failed_when: false
+
+- name: Display verification results
+  debug:
+    msg:
+      - "=========================================="
+      - "Octavia Verification Results"
+      - "=========================================="
+      - "Load Balancer List: {{ 'OK' if octavia_lb_list.rc == 0 else 'Check logs' }}"
+      - "Amphora List: {{ 'OK' if octavia_amphora_list.rc == 0 else 'Check logs' }}"
+      - "API Endpoint: {{ 'Accessible' if octavia_api_check.status in [200, 300, 401] else 'Not accessible' }}"
+      - ""
+      - "Verification Commands:"
+      - "  source /root/admin-openrc"
+      - "  openstack loadbalancer list"
+      - "  openstack loadbalancer amphora list"
+      - "  systemctl status openstack-octavia-*"
+      - "=========================================="

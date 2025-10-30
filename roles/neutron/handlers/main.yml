@@ -32,5 +32,16 @@
     state: restarted
   when: neutron_is_compute | default(false)
 
-# Note: Nova services restart is handled by configure_nova.yml
-# which uses delegate_to to restart services on nova_controller and nova_compute nodes
+# Specific service handlers (for FWaaS, LBaaS, etc.)
+- name: restart neutron-server
+  systemd:
+    name: neutron-server
+    state: restarted
+  when: neutron_is_controller | default(false)
+
+- name: restart neutron-l3-agent
+  systemd:
+    name: neutron-l3-agent
+    state: restarted
+  when: neutron_is_network | default(false)
+  ignore_errors: yes

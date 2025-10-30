@@ -1,0 +1,67 @@
+---
+# Neutron FWaaS (Firewall as a Service) Installation
+
+- name: Install FWaaS on controller nodes
+  hosts: neutron_controller
+  gather_facts: yes
+  tags: fwaas,neutron
+  tasks:
+    - name: Install FWaaS on controllers
+      include_role:
+        name: neutron
+        tasks_from: fwaas
+      vars:
+        neutron_is_controller: true
+        neutron_is_network: false
+      when: "'neutron_controller' in groups and groups['neutron_controller'] | length > 0"
+
+- name: Install FWaaS on network nodes
+  hosts: neutron_network
+  gather_facts: yes
+  tags: fwaas,neutron
+  tasks:
+    - name: Install FWaaS on network nodes
+      include_role:
+        name: neutron
+        tasks_from: fwaas
+      vars:
+        neutron_is_controller: false
+        neutron_is_network: true
+      when: "'neutron_network' in groups and groups['neutron_network'] | length > 0"
+
+- name: Verify FWaaS installation
+  hosts: neutron_controller[0]
+  gather_facts: no
+  tags: fwaas,verify
+  tasks:
+    - name: Wait for services to stabilize
+      pause:
+        seconds: 10
+    
+    - name: Verify FWaaS extension
+      shell: |
+        source /root/admin-openrc
+        openstack extension list --network | grep -i firewall
+      args:
+        executable: /bin/bash
+      register: fwaas_check
+      changed_when: false
+      failed_when: false
+    
+    - name: Display FWaaS installation summary
+      debug:
+        msg:
+          - "=========================================="
+          - "FWaaS Installation Complete"
+          - "=========================================="
+          - "Status: {{ 'SUCCESS' if fwaas_check.rc == 0 else 'FAILED' }}"
+          - ""
+          - "Extensions: {{ fwaas_check.stdout_lines | default(['Not found']) }}"
+          - ""
+          - "Quick Start:"
+          - "  openstack firewall group rule create --protocol tcp --destination-port 22 --action allow allow-ssh"
+          - "  openstack firewall group policy create --firewall-rule allow-ssh my-policy"
+          - "  openstack firewall group create --name my-firewall --ingress-firewall-policy my-policy"
+          - ""
+          - "Documentation: docs/Neutron高级服务安装指南.md"
+          - "=========================================="

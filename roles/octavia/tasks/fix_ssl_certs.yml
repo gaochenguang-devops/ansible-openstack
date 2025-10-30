@@ -1,0 +1,113 @@
+---
+# Fix SSL certificate issues for Octavia
+
+- name: Backup existing certificates
+  shell: |
+    if [ -d /etc/octavia/certs ]; then
+      timestamp=$(date +%Y%m%d_%H%M%S)
+      cp -r /etc/octavia/certs /etc/octavia/certs.backup.$timestamp
+      echo "Backed up to /etc/octavia/certs.backup.$timestamp"
+    fi
+  args:
+    executable: /bin/bash
+  register: cert_backup
+  changed_when: false
+
+- name: Display backup status
+  debug:
+    msg: "{{ cert_backup.stdout_lines }}"
+  when: cert_backup.stdout_lines is defined
+
+- name: Remove old incomplete certificates
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/octavia/certs/client.pem
+    - /etc/octavia/certs/client.key
+    - /etc/octavia/certs/client.cert-and-key.pem
+    - /etc/octavia/certs/server.pem
+    - /etc/octavia/certs/server.key
+    - /etc/octavia/certs/server.cert-and-key.pem
+    - /etc/octavia/certs/client_ca.pem
+
+- name: Copy updated certificate generation script
+  copy:
+    src: generate_certs.sh
+    dest: /tmp/generate_octavia_certs.sh
+    mode: '0755'
+
+- name: Regenerate Octavia certificates
+  shell: /tmp/generate_octavia_certs.sh
+  args:
+    executable: /bin/bash
+  register: cert_regeneration
+
+- name: Display certificate generation output
+  debug:
+    msg: "{{ cert_regeneration.stdout_lines }}"
+
+- name: Remove certificate generation script
+  file:
+    path: /tmp/generate_octavia_certs.sh
+    state: absent
+
+- name: Update Octavia configuration to use correct certificate files
+  ini_file:
+    path: /etc/octavia/octavia.conf
+    section: "{{ item.section }}"
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    backup: yes
+  loop:
+    - { section: 'haproxy_amphora', option: 'client_cert', value: '/etc/octavia/certs/client.cert-and-key.pem' }
+    - { section: 'amphora_agent', option: 'agent_server_cert', value: '/etc/octavia/certs/server.cert-and-key.pem' }
+  notify:
+    - restart octavia-worker
+    - restart octavia-health-manager
+
+- name: Verify certificate files
+  shell: |
+    cd /etc/octavia/certs
+    echo "=== Certificate Verification ==="
+    for cert in ca_01.pem client.cert-and-key.pem server.cert-and-key.pem; do
+      if [ -f "$cert" ]; then
+        echo "✅ $cert exists"
+        openssl x509 -in "$cert" -noout -subject -enddate
+      else
+        echo "❌ $cert missing"
+      fi
+    done
+  args:
+    executable: /bin/bash
+  register: cert_verification
+  changed_when: false
+
+- name: Display certificate verification
+  debug:
+    msg: "{{ cert_verification.stdout_lines }}"
+
+- name: Check Amphora instances that need certificate update
+  shell: |
+    source /root/admin-openrc
+    openstack loadbalancer amphora list -f value -c id -c lb_network_ip -c status
+  args:
+    executable: /bin/bash
+  register: amphora_list
+  changed_when: false
+  failed_when: false
+
+- name: Display Amphora instances
+  debug:
+    msg:
+      - "Amphora instances that may need attention:"
+      - "{{ amphora_list.stdout_lines }}"
+      - ""
+      - "NOTE: Existing Amphora instances need to be rebuilt to use new certificates."
+      - "For each load balancer, you can:"
+      - "1. Failover the amphora: openstack loadbalancer amphora failover <amphora-id>"
+      - "2. Or delete and recreate the load balancer"
+  when: amphora_list.stdout != ""
+
+- name: Flush handlers to restart services
+  meta: flush_handlers

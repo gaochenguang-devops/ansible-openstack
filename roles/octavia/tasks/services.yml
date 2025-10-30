@@ -1,0 +1,59 @@
+---
+# Octavia Services Management
+
+- name: Start and enable Octavia API
+  systemd:
+    name: octavia-api
+    state: started
+    enabled: yes
+  when: octavia_enable_api | default(true)
+  register: octavia_api_service
+  ignore_errors: yes
+
+- name: Start and enable Octavia Worker
+  systemd:
+    name: octavia-worker
+    state: started
+    enabled: yes
+  when: octavia_enable_worker | default(true)
+  register: octavia_worker_service
+  ignore_errors: yes
+
+- name: Start and enable Octavia Health Manager
+  systemd:
+    name: octavia-health-manager
+    state: started
+    enabled: yes
+  when: octavia_enable_health_manager | default(true)
+  register: octavia_health_service
+  ignore_errors: yes
+
+- name: Start and enable Octavia Housekeeping
+  systemd:
+    name: octavia-housekeeping
+    state: started
+    enabled: yes
+  when: octavia_enable_housekeeping | default(true)
+  register: octavia_housekeeping_service
+  ignore_errors: yes
+
+- name: Wait for Octavia API to be ready
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 9876
+    delay: 5
+    timeout: 30
+  when: 
+    - octavia_enable_api | default(true)
+    - octavia_api_service is defined
+    - not octavia_api_service.failed
+  ignore_errors: yes
+
+- name: Display services status
+  debug:
+    msg:
+      - "Octavia services status:"
+      - "API: {{ 'Running' if (octavia_api_service is defined and not octavia_api_service.failed) else 'Failed/Not installed' }}"
+      - "Worker: {{ 'Running' if (octavia_worker_service is defined and not octavia_worker_service.failed) else 'Failed/Not installed' }}"
+      - "Health Manager: {{ 'Running' if (octavia_health_service is defined and not octavia_health_service.failed) else 'Failed/Not installed' }}"
+      - "Housekeeping: {{ 'Running' if (octavia_housekeeping_service is defined and not octavia_housekeeping_service.failed) else 'Failed/Not installed' }}"

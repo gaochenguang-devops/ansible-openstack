@@ -1,0 +1,52 @@
+---
+# Policy Files Management for Horizon
+
+- name: 创建 Policy 文件目录
+  file:
+    path: /etc/openstack-dashboard
+    state: directory
+    owner: root
+    group: apache
+    mode: '0755'
+
+- name: Build policy file check list based on deployed services
+  set_fact:
+    policy_services: "{{ policy_services | default([]) + [item.key] }}"
+  loop:
+    - { key: 'keystone', deployed: "{{ service_deployed.keystone }}" }
+    - { key: 'glance', deployed: "{{ service_deployed.glance }}" }
+    - { key: 'nova', deployed: "{{ service_deployed.nova }}" }
+    - { key: 'neutron', deployed: "{{ service_deployed.neutron }}" }
+    - { key: 'cinder', deployed: "{{ service_deployed.cinder }}" }
+    - { key: 'heat', deployed: "{{ service_deployed.heat }}" }
+    - { key: 'swift', deployed: "{{ service_deployed.swift }}" }
+  when: item.deployed | bool
+
+- name: 检查服务 Policy 文件是否存在
+  stat:
+    path: "/etc/{{ item }}/policy.json"
+  register: service_policy_files
+  loop: "{{ policy_services | default(['keystone']) }}"
+  ignore_errors: yes
+
+- name: 复制服务 Policy 文件到 Dashboard
+  copy:
+    src: "/etc/{{ item.item }}/policy.json"
+    dest: "/etc/openstack-dashboard/{{ item.item }}_policy.json"
+    remote_src: yes
+    owner: root
+    group: apache
+    mode: '0644'
+  loop: "{{ service_policy_files.results }}"
+  when: item.stat.exists | default(false)
+  ignore_errors: yes
+
+- name: 创建默认空 Policy 文件
+  copy:
+    content: "{}"
+    dest: "/etc/openstack-dashboard/{{ item }}_policy.json"
+    owner: root
+    group: apache
+    mode: '0644'
+    force: no
+  loop: "{{ policy_services | default(['keystone']) }}"

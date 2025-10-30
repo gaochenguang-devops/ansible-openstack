@@ -1,0 +1,45 @@
+---
+# Apache Configuration for Horizon
+
+- name: 配置 Apache ServerName
+  lineinfile:
+    path: /etc/httpd/conf/httpd.conf
+    regexp: '^#?ServerName'
+    line: "ServerName {{ ansible_hostname }}"
+  notify: restart httpd
+
+- name: 配置 Apache 监听地址（避免与 HAProxy 冲突）
+  lineinfile:
+    path: /etc/httpd/conf/httpd.conf
+    regexp: '^Listen\s+80\s*$'
+    line: "Listen {{ ansible_host }}:80"
+  notify: restart httpd
+
+- name: 配置 Apache for Horizon
+  template:
+    src: openstack-dashboard.conf.j2
+    dest: /etc/httpd/conf.d/openstack-dashboard.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart httpd
+
+- name: 确保 Apache 已启动
+  systemd:
+    name: httpd
+    state: started
+    enabled: yes
+
+- name: 创建 Horizon 会话目录
+  file:
+    path: /var/lib/openstack-dashboard
+    state: directory
+    owner: apache
+    group: apache
+    mode: '0755'
+
+- name: 确保 /tmp 目录权限正确（用于文件上传）
+  file:
+    path: /tmp
+    state: directory
+    mode: '1777'

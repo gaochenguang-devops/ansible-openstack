@@ -83,3 +83,7 @@ controller03 ansible_host=192.168.10.30 ansible_user=root
 # ==================== OpenStack 存储层 ====================
 [cinder_volume]
 controller02 ansible_host=192.168.10.20 ansible_user=root
+
+# ==================== OpenStack 负载均衡层 ====================
+[octavia]
+controller02 ansible_host=192.168.10.20 ansible_user=root

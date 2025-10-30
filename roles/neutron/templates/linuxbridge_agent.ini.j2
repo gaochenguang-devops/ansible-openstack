@@ -1,5 +1,5 @@
 [linux_bridge]
-physical_interface_mappings = provider:{{ provider_interface }}
+physical_interface_mappings = provider:{{ provider_interface }}{% if octavia_enabled | default(false) %},octavia-mgmt:{{ management_interface }}{% endif %}
 
 [vxlan]
 enable_vxlan = true

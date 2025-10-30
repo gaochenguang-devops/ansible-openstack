@@ -1,0 +1,117 @@
+---
+# Update Neutron configuration for Octavia and restart services
+
+- name: Display Neutron update information
+  debug:
+    msg:
+      - "=========================================="
+      - "Updating Neutron for Octavia"
+      - "=========================================="
+      - "Adding octavia-mgmt physical network mapping"
+      - "This will restart Neutron services on all nodes"
+  run_once: true
+
+- name: Update ML2 flat networks configuration on neutron_controllers
+  ini_file:
+    path: /etc/neutron/plugins/ml2/ml2_conf.ini
+    section: ml2_type_flat
+    option: flat_networks
+    value: "provider,octavia-mgmt"
+    backup: yes
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_controller'] }}"
+  register: ml2_updated
+
+- name: Update linuxbridge agent physical interface mappings on network nodes
+  ini_file:
+    path: /etc/neutron/plugins/ml2/linuxbridge_agent.ini
+    section: linux_bridge
+    option: physical_interface_mappings
+    value: "provider:{{ provider_interface }},octavia-mgmt:{{ management_interface }}"
+    backup: yes
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_network'] }}"
+  register: network_agent_updated
+
+- name: Update linuxbridge agent physical interface mappings on compute nodes
+  ini_file:
+    path: /etc/neutron/plugins/ml2/linuxbridge_agent.ini
+    section: linux_bridge
+    option: physical_interface_mappings
+    value: "provider:{{ provider_interface }},octavia-mgmt:{{ management_interface }}"
+    backup: yes
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_compute'] }}"
+  register: compute_agent_updated
+
+- name: Restart neutron-server on neutron_controllers
+  systemd:
+    name: neutron-server
+    state: restarted
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_controller'] }}"
+  when: ml2_updated is changed
+
+- name: Restart neutron-linuxbridge-agent on network nodes
+  systemd:
+    name: neutron-linuxbridge-agent
+    state: restarted
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_network'] }}"
+  when: network_agent_updated is changed
+
+- name: Restart neutron-linuxbridge-agent on compute nodes
+  systemd:
+    name: neutron-linuxbridge-agent
+    state: restarted
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_compute'] }}"
+  when: compute_agent_updated is changed
+
+- name: Wait for Neutron services to stabilize
+  pause:
+    seconds: 10
+    prompt: "Waiting for Neutron services to restart and stabilize..."
+
+- name: Verify neutron-server status on neutron_controllers
+  shell: systemctl is-active neutron-server
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_controller'] }}"
+  register: neutron_server_status
+  changed_when: false
+  failed_when: neutron_server_status.stdout != "active"
+
+- name: Verify neutron-linuxbridge-agent status on network nodes
+  shell: systemctl is-active neutron-linuxbridge-agent
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_network'] }}"
+  register: network_agent_status
+  changed_when: false
+  failed_when: network_agent_status.stdout != "active"
+
+- name: Verify neutron-linuxbridge-agent status on compute nodes
+  shell: systemctl is-active neutron-linuxbridge-agent
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['neutron_compute'] }}"
+  register: compute_agent_status
+  changed_when: false
+  failed_when: compute_agent_status.stdout != "active"
+
+- name: Display Neutron update completion
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Neutron Configuration Updated"
+      - "=========================================="
+      - "Updated files:"
+      - "  - /etc/neutron/plugins/ml2/ml2_conf.ini"
+      - "  - /etc/neutron/plugins/ml2/linuxbridge_agent.ini"
+      - ""
+      - "Restarted services:"
+      - "  - neutron-server (neutron_controllers)"
+      - "  - neutron-linuxbridge-agent (network nodes)"
+      - "  - neutron-linuxbridge-agent (compute nodes)"
+      - ""
+      - "Physical network 'octavia-mgmt' is now available"
+      - "=========================================="
+  run_once: true

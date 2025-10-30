@@ -1,0 +1,225 @@
+---
+# Amphora Image and Resources Preparation
+
+- name: Check if Amphora image already exists in Glance
+  shell: |
+    source /root/admin-openrc
+    openstack image list --tag {{ octavia_amp_image_tag }} -f value -c Name
+  args:
+    executable: /bin/bash
+  register: amphora_image_check
+  changed_when: false
+  failed_when: false
+
+- name: Copy Amphora image from local files directory
+  copy:
+    src: "{{ octavia_amp_image_filename }}"
+    dest: "/tmp/amphora-x64-haproxy.qcow2"
+    mode: '0644'
+  when: 
+    - octavia_amp_image_local | default(false)
+    - octavia_amp_image_name not in amphora_image_check.stdout
+  register: amphora_copy
+
+- name: Download Amphora image from URL (if not using local)
+  get_url:
+    url: "{{ octavia_amp_image_url }}"
+    dest: "/tmp/amphora-x64-haproxy.qcow2"
+    mode: '0644'
+    timeout: 300
+  when: 
+    - not (octavia_amp_image_local | default(false))
+    - octavia_amp_image_name not in amphora_image_check.stdout
+  register: amphora_download
+
+- name: Upload Amphora image to Glance
+  shell: |
+    source /root/admin-openrc
+    openstack image create {{ octavia_amp_image_name }} \
+      --disk-format qcow2 \
+      --container-format bare \
+      --tag {{ octavia_amp_image_tag }} \
+      --file /tmp/amphora-x64-haproxy.qcow2 \
+      --private
+  args:
+    executable: /bin/bash
+  when: 
+    - octavia_amp_image_name not in amphora_image_check.stdout
+    - (amphora_copy is defined and amphora_copy.changed) or (amphora_download is defined and amphora_download.changed)
+  register: amphora_upload
+
+- name: Remove temporary Amphora image file
+  file:
+    path: /tmp/amphora-x64-haproxy.qcow2
+    state: absent
+  when: amphora_upload is defined and amphora_upload.changed
+
+- name: Display Amphora image source
+  debug:
+    msg: "Amphora image source: {{ 'Local files/' if (amphora_copy is defined and amphora_copy.changed) else 'Downloaded from URL' if (amphora_download is defined and amphora_download.changed) else 'Already exists in Glance' }}"
+
+- name: Create Amphora management network
+  shell: |
+    source /root/admin-openrc
+    openstack network show {{ octavia_mgmt_network_name }} || \
+    openstack network create {{ octavia_mgmt_network_name }} \
+      --provider-network-type {{ octavia_mgmt_network_type | default('vxlan') }} \
+      {% if octavia_mgmt_physical_network is defined %}--provider-physical-network {{ octavia_mgmt_physical_network }}{% endif %} \
+      --share
+  args:
+    executable: /bin/bash
+  register: mgmt_network
+  changed_when: "octavia_mgmt_network_name in mgmt_network.stdout and 'id' in mgmt_network.stdout and 'UP' in mgmt_network.stdout"
+
+- name: Make management network shared (if not already)
+  shell: |
+    source /root/admin-openrc
+    openstack network set --share {{ octavia_mgmt_network_name }}
+  args:
+    executable: /bin/bash
+  when: mgmt_network is defined
+  changed_when: false
+  failed_when: false
+
+- name: Create Amphora management subnet
+  shell: |
+    source /root/admin-openrc
+    openstack subnet show {{ octavia_mgmt_subnet_name }} || \
+    openstack subnet create --network {{ octavia_mgmt_network_name }} \
+      --subnet-range {{ octavia_mgmt_subnet_cidr }} \
+      --allocation-pool start={{ octavia_mgmt_subnet_pool_start }},end={{ octavia_mgmt_subnet_pool_end }} \
+      {% if octavia_mgmt_subnet_gateway is defined %}--gateway {{ octavia_mgmt_subnet_gateway }}{% else %}--no-gateway{% endif %} \
+      {% if octavia_mgmt_network_type is defined and octavia_mgmt_network_type != 'vxlan' %}--no-dhcp{% endif %} \
+      {{ octavia_mgmt_subnet_name }}
+  args:
+    executable: /bin/bash
+  register: mgmt_subnet
+  changed_when: "octavia_mgmt_subnet_name in mgmt_subnet.stdout and 'id' in mgmt_subnet.stdout and octavia_mgmt_subnet_cidr in mgmt_subnet.stdout"
+
+- name: Get service project ID
+  shell: |
+    source /root/admin-openrc
+    openstack project show service -f value -c id
+  args:
+    executable: /bin/bash
+  register: service_project_id
+  changed_when: false
+
+- name: Create Amphora security group (in service project)
+  shell: |
+    source /root/admin-openrc
+    openstack security group show {{ octavia_sec_group_name }} || \
+    openstack security group create --project {{ service_project_id.stdout }} {{ octavia_sec_group_name }}
+  args:
+    executable: /bin/bash
+  register: sec_group
+  changed_when: "octavia_sec_group_name in sec_group.stdout and 'id' in sec_group.stdout and 'created_at' in sec_group.stdout"
+
+- name: Check existing security group rules
+  shell: |
+    source /root/admin-openrc
+    openstack security group rule list {{ octavia_sec_group_name }} -f value -c "IP Protocol" -c "Port Range"
+  args:
+    executable: /bin/bash
+  register: existing_sec_rules
+  changed_when: false
+  failed_when: false
+
+- name: Add ICMP rule to security group
+  shell: |
+    source /root/admin-openrc
+    openstack security group rule create --protocol icmp {{ octavia_sec_group_name }}
+  args:
+    executable: /bin/bash
+  when: "'icmp' not in existing_sec_rules.stdout"
+  register: icmp_rule
+  failed_when: icmp_rule.rc != 0 and 'already exists' not in icmp_rule.stderr
+
+- name: Add SSH rule to security group
+  shell: |
+    source /root/admin-openrc
+    openstack security group rule create --protocol tcp --dst-port 22:22 {{ octavia_sec_group_name }}
+  args:
+    executable: /bin/bash
+  when: "'22:22' not in existing_sec_rules.stdout"
+  register: ssh_rule
+  failed_when: ssh_rule.rc != 0 and 'already exists' not in ssh_rule.stderr
+
+- name: Add Amphora agent rule to security group
+  shell: |
+    source /root/admin-openrc
+    openstack security group rule create --protocol tcp --dst-port 9443:9443 {{ octavia_sec_group_name }}
+  args:
+    executable: /bin/bash
+  when: "'9443:9443' not in existing_sec_rules.stdout"
+  register: agent_rule
+  failed_when: agent_rule.rc != 0 and 'already exists' not in agent_rule.stderr
+
+- name: Ensure SSH directory exists for Octavia
+  file:
+    path: /etc/octavia/.ssh
+    state: directory
+    owner: octavia
+    group: octavia
+    mode: '0700'
+
+- name: Check if SSH key already exists
+  stat:
+    path: /etc/octavia/.ssh/octavia_ssh_key
+  register: ssh_key_check
+
+- name: Generate SSH key pair for Amphora
+  shell: |
+    ssh-keygen -t rsa -b 2048 -N "" -f /etc/octavia/.ssh/octavia_ssh_key
+    chown octavia:octavia /etc/octavia/.ssh/octavia_ssh_key*
+  args:
+    executable: /bin/bash
+  when: not ssh_key_check.stat.exists
+
+- name: Upload SSH public key to OpenStack (as octavia user in service project)
+  shell: |
+    source /root/admin-openrc
+    # Check if keypair exists (in any project)
+    openstack keypair show {{ octavia_amp_ssh_key_name }} --os-username octavia --os-password {{ octavia_password }} --os-project-name service || \
+    # Create keypair as octavia user in service project
+    openstack keypair create \
+      --os-username octavia \
+      --os-password {{ octavia_password }} \
+      --os-project-name service \
+      --public-key /etc/octavia/.ssh/octavia_ssh_key.pub \
+      {{ octavia_amp_ssh_key_name }}
+  args:
+    executable: /bin/bash
+  register: keypair_upload
+  changed_when: "octavia_amp_ssh_key_name in keypair_upload.stdout and 'created_at' in keypair_upload.stdout"
+
+- name: Create Amphora flavor
+  shell: |
+    source /root/admin-openrc
+    openstack flavor show {{ octavia_amp_flavor_name }} || \
+    openstack flavor create --ram {{ octavia_amp_flavor_ram }} \
+      --disk {{ octavia_amp_flavor_disk }} \
+      --vcpus {{ octavia_amp_flavor_vcpus }} \
+      {{ octavia_amp_flavor_name }}
+  args:
+    executable: /bin/bash
+  register: flavor_create
+  changed_when: "octavia_amp_flavor_name in flavor_create.stdout and 'id' in flavor_create.stdout and 'ram' in flavor_create.stdout"
+
+- name: Get Amphora flavor ID
+  shell: |
+    source /root/admin-openrc
+    openstack flavor show {{ octavia_amp_flavor_name }} -f value -c id
+  args:
+    executable: /bin/bash
+  register: amphora_flavor_id
+  changed_when: false
+
+- name: Display Amphora resources status
+  debug:
+    msg:
+      - "Amphora image: {{ octavia_amp_image_name }}"
+      - "Management network: {{ octavia_mgmt_network_name }}"
+      - "Security group: {{ octavia_sec_group_name }}"
+      - "SSH keypair: {{ octavia_amp_ssh_key_name }}"
+      - "Flavor: {{ octavia_amp_flavor_name }} (ID: {{ amphora_flavor_id.stdout }})"

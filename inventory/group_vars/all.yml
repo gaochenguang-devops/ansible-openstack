@@ -50,6 +50,57 @@ mysql_root_password: "openstack_db_pass"  # 🔧 强烈建议修改
 rabbitmq_password: "openstack_rabbit_pass"  # 🔧 强烈建议修改
 keystone_admin_password: "admin_pass"  # 🔧 强烈建议修改
 
+# Neutron 高级服务配置
+neutron_enable_fwaas: true  # 防火墙服务 (Firewall as a Service)
+neutron_enable_lbaas: false  # 负载均衡服务 (LBaaS v2 已废弃，使用 Octavia)
+
+# ============================================================
+# Octavia 负载均衡服务配置（替代已废弃的 LBaaS v2）
+# ============================================================
+
+# Amphora 镜像配置
+octavia_amp_image_name: amphora-x64-haproxy
+octavia_amp_image_tag: amphora
+octavia_amp_ssh_key_name: octavia_ssh_key
+
+# Amphora 虚拟机规格
+octavia_amp_flavor_name: amphora
+octavia_amp_flavor_ram: 1024      # MB，可根据负载调整（小型: 1024, 中型: 2048, 大型: 4096）
+octavia_amp_flavor_disk: 10       # GB
+octavia_amp_flavor_vcpus: 1       # 可根据负载调整（小型: 1, 中型: 2, 大型: 4）
+
+# Amphora 管理网络配置 (使用 Flat Provider Network)
+octavia_mgmt_network_name: lb-mgmt-net
+octavia_mgmt_subnet_name: lb-mgmt-subnet
+octavia_mgmt_subnet_cidr: 192.168.10.0/24
+octavia_mgmt_subnet_pool_start: 192.168.10.100   # Amphora VM IP pool
+octavia_mgmt_subnet_pool_end: 192.168.10.200     # 避免与控制节点 IP 冲突
+octavia_mgmt_subnet_gateway: 192.168.10.2        # 管理网网关（可选）
+
+# Flat Provider Network 配置
+octavia_mgmt_network_type: flat                  # 使用 Flat Provider Network
+octavia_mgmt_physical_network: octavia-mgmt      # 物理网络名称（映射到 ens36）
+
+# Health Manager 配置（使用主机网络，不使用网络命名空间）
+octavia_use_host_network: true
+octavia_health_manager_bind_ip: "{{ ansible_host }}"  # 绑定到控制节点管理 IP
+octavia_controller_ip_port_list: "192.168.10.20:5555"  # controller02 的管理 IP
+
+# Amphora 安全组
+octavia_sec_group_name: lb-mgmt-sec-grp
+
+# Amphora 镜像来源配置
+octavia_amp_image_local: true      # 使用本地镜像文件（推荐，加快部署）
+octavia_amp_image_filename: "test-only-amphora-x64-haproxy-ubuntu-bionic.qcow2"
+octavia_amp_image_url: "https://tarballs.openstack.org/octavia/test-images/test-only-amphora-x64-haproxy-ubuntu-bionic.qcow2"
+
+# Octavia 服务启用配置
+octavia_enabled: true  # 总开关：是否部署 Octavia（影响 Neutron 配置）
+octavia_enable_api: true
+octavia_enable_worker: true
+octavia_enable_health_manager: true
+octavia_enable_housekeeping: true
+
 # ============================================================
 # 【高可用模式必须修改】仅高可用部署需要修改的配置
 # ============================================================
@@ -104,6 +155,7 @@ neutron_db_password: "neutron_db_pass"
 cinder_db_password: "cinder_db_pass"
 heat_db_password: "heat_db_pass"
 placement_db_password: "placement_db_pass"
+octavia_db_password: "octavia_db_pass"
 
 # 服务用户密码
 glance_password: "glance_pass"
@@ -115,6 +167,7 @@ cinder_password: "cinder_pass"
 heat_password: "heat_pass"
 heat_domain_admin_password: "heat_domain_pass"
 swift_password: "swift_pass"
+octavia_password: "octavia_pass"
 
 # Swift 配置
 swift_hash_prefix: "changeme_swift_hash_prefix_32"
@@ -133,6 +186,7 @@ horizon_secret_key: "horizon_secret_key_change_me"
 # Cinder 存储配置
 cinder_storage_backend: "lvm"  # 可选: lvm, nfs, ceph
 cinder_enable_backup: false
+
 
 # ============================================================
 # 【自动配置】以下配置一般不需要修改
@@ -163,6 +217,7 @@ cinder_endpoint: "http://{{ api_endpoint }}:8776/v3"
 heat_endpoint: "http://{{ api_endpoint }}:8004"
 heat_cfn_endpoint: "http://{{ api_endpoint }}:8000"
 horizon_endpoint: "http://{{ api_endpoint }}"
+octavia_endpoint: "http://{{ api_endpoint }}:9876"
 
 # 时区配置
 timezone: "Asia/Shanghai"

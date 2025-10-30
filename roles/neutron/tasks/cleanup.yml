@@ -71,8 +71,9 @@
 
 - name: Clean up Neutron network namespaces
   shell: |
-    # 只删除 Neutron 网络命名空间（qrouter-, qdhcp-, qlbaas-, fip-, snat-）
-    for ns in $(ip netns list | awk '{print $1}' | grep -E '^(qrouter-|qdhcp-|qlbaas-|fip-|snat-)'); do
+    # 只删除 Neutron 网络命名空间（qrouter-, qdhcp-, fip-, snat-）
+    # Note: qlbaas- removed as LBaaS v2 is deprecated
+    for ns in $(ip netns list | awk '{print $1}' | grep -E '^(qrouter-|qdhcp-|fip-|snat-)'); do
       ip netns delete $ns 2>/dev/null || true
     done
   ignore_errors: yes

@@ -146,7 +146,7 @@ ansible-openstack/
 │   │   ├── 06-storage.yml               # 阶段6：块存储 (Cinder)
 │   │   ├── 07-optional.yml              # 阶段7：可选服务 (Heat/Horizon/Swift)
 │   │   ├── 部署说明.md                  # 📖 详细部署指南
-│   │   └── group_vars/all.yml           # 全局配置变量
+│   │              # 全局配置变量
 │   │
 │   ├── cleanup/ ⭐                       # 统一清理
 │   │   ├── cleanup.yml                  # 🗑️ 清理剧本（自动适配模式）
@@ -156,7 +156,7 @@ ansible-openstack/
 │
 ├── 📁 inventory/                         # 主机清单
 │   ├── hosts                            # 🎯 主机配置（必配）
-│   └── group_vars/                      # 组变量
+│   └└── group_vars/all.yml
 │
 ├── 📁 roles/ ⭐                          # 15个 Ansible Roles
 │   ├── 基础设施层 (6个)
@@ -167,7 +167,7 @@ ansible-openstack/
 │   │   ├── rabbitmq/                    # 消息队列
 │   │   └── memcached/                   # 缓存服务
 │   │
-│   └── OpenStack 服务层 (9个)
+│   └── OpenStack 服务层 (10个)
 │       ├── keystone/                    # 认证服务
 │       ├── placement/                   # 资源放置 (Stein+)
 │       ├── glance/                      # 镜像服务
@@ -176,7 +176,8 @@ ansible-openstack/
 │       ├── cinder/                      # 块存储服务
 │       ├── swift/                       # 对象存储
 │       ├── heat/                        # 编排服务
-│       └── horizon/                     # Web 管理界面
+│       ├── horizon/                     # Web 管理界面
+│       └── octavia/                     # 负载均衡服务 (可选)
 │
 ├── 📁 scripts/ ⭐                        # 运维工具
 │   ├── 初始化环境资源/                   # 创建 Flavor、网络、镜像
@@ -195,7 +196,7 @@ ansible-openstack/
 |-----------|------|--------|
 | **playbooks/deployment/site.yml** | 统一部署入口，自动编排7个阶段 | ⭐⭐⭐⭐⭐ |
 | **inventory/hosts** | 主机清单配置，定义部署拓扑 | ⭐⭐⭐⭐⭐ |
-| **playbooks/deployment/group_vars/all.yml** | 全局配置变量（密码、版本等） | ⭐⭐⭐⭐⭐ |
+| **inventory/group_vars/all.yml** | 全局配置变量（密码、版本等） | ⭐⭐⭐⭐⭐ |
 | **roles/** | 15个模块化角色，完全独立 | ⭐⭐⭐⭐ |
 | **playbooks/cleanup/cleanup.yml** | 一键清理所有组件 | ⭐⭐⭐⭐ |
 
@@ -210,7 +211,7 @@ ansible-openstack/
 vim inventory/hosts
 
 # 第 2 步：配置全局变量（密码、版本、网络等）
-vim playbooks/deployment/group_vars/all.yml
+vim inventory/group_vars/all.yml
 
 # 第 3 步：一键部署（自动适配单节点/HA 模式）
 ansible-playbook -i inventory/hosts playbooks/deployment/site.yml
@@ -287,12 +288,43 @@ ansible-playbook -i inventory/hosts playbooks/deployment/05-compute.yml
 # Cinder Controller, Cinder Volume
 ansible-playbook -i inventory/hosts playbooks/deployment/06-storage.yml
 
-# 阶段 7: 可选服务 (10-20分钟)
-# Heat, Horizon, Swift (根据需要选择)
+# 阶段 7: 可选服务 (15-30分钟)
+# Heat, Horizon, Swift, Octavia (根据需要选择)
 ansible-playbook -i inventory/hosts playbooks/deployment/07-optional.yml
 ```
 
-### 方式 3：标签部署
+### 方式 3：部署 Octavia 负载均衡服务
+
+Octavia 作为可选服务，可以单独部署：
+
+```bash
+# 部署 Octavia（自动更新 Neutron 配置并重启相关服务）
+ansible-playbook -i inventory/hosts playbooks/octavia.yml
+```
+
+**Octavia 特性：**
+- ✅ 自动更新 Neutron 配置（添加 octavia-mgmt 物理网络）
+- ✅ 自动重启 neutron-server 和 neutron-linuxbridge-agent
+- ✅ 支持 Flat Provider Network（使用管理网 192.168.10.0/24）
+- ✅ Health Manager 直接使用主机网络（无需网络命名空间）
+- ✅ 完整的 Amphora 镜像和资源管理
+
+**配置要求：**
+
+```yaml
+# inventory/group_vars/all.yml
+octavia_enabled: true                     # 启用 Octavia
+octavia_mgmt_network_type: flat           # 使用 Flat Provider Network
+octavia_mgmt_subnet_cidr: 192.168.10.0/24 # 管理网网段
+octavia_mgmt_subnet_pool_start: 192.168.10.100  # Amphora IP 池
+octavia_mgmt_subnet_pool_end: 192.168.10.200
+```
+
+📖 **详细文档**：
+- [Octavia Flat Network 配置](OCTAVIA_FLAT_NETWORK.md)
+- [Octavia Neutron 配置说明](OCTAVIA_NEUTRON_CONFIG.md)
+
+### 方式 4：标签部署
 
 灵活选择部署内容：
 
@@ -321,8 +353,8 @@ ansible-playbook -i inventory/hosts playbooks/deployment/site.yml \
 ```
 ┌─────────────────────────────────────────────────────────┐
 │ 阶段 7: 可选服务                                         │
-│ Heat (编排) + Horizon (Web界面) + Swift (对象存储)      │
-│ 预估时间: 10-20分钟                                      │
+│ Heat + Horizon + Swift + Octavia (负载均衡)             │
+│ 预估时间: 15-30分钟                                      │
 ├─────────────────────────────────────────────────────────┤
 │ 阶段 6: 块存储服务                                       │
 │ Cinder Controller + Cinder Volume                      │
@@ -361,7 +393,7 @@ ansible-playbook -i inventory/hosts playbooks/deployment/site.yml \
 | **单节点** | `enable_ha: false` | 测试/开发/演示 | 1个节点 |
 | **HA 集群** | `enable_ha: true` | 生产环境 | 3+个控制节点 |
 
-**配置位置**：`playbooks/deployment/group_vars/all.yml`
+**配置位置**：`inventory/group_vars/all.yml`
 
 ```yaml
 # 启用 HA 模式
@@ -596,6 +628,8 @@ netstat -tunlp | grep <port>
 | 角色 | 文档 | 说明 |
 |------|------|------|
 | **mariadb** | [TROUBLESHOOTING.md](roles/mariadb/TROUBLESHOOTING.md) | MariaDB 故障排查 ⭐ |
+| **octavia** | [OCTAVIA_FLAT_NETWORK.md](OCTAVIA_FLAT_NETWORK.md) | Octavia Flat 网络配置 ⭐ |
+| **octavia** | [OCTAVIA_NEUTRON_CONFIG.md](OCTAVIA_NEUTRON_CONFIG.md) | Octavia Neutron 配置说明 |
 | **horizon** | [各配置说明.md](roles/horizon/) | Horizon 配置和故障修复 |
 | **其他服务** | 各 role/README.md | 服务配置说明 |
 

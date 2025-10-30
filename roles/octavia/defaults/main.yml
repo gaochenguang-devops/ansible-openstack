@@ -1,0 +1,111 @@
+---
+# Octavia Role 默认变量
+# 参考 Heat Role 的配置方式，使用 ini_file 模块配置
+
+# ==================== 基础配置 ====================
+
+octavia_config_base:
+  # [DEFAULT] 段
+  - { section: 'DEFAULT', option: 'transport_url', value: 'rabbit://{{ rabbitmq_user }}:{{ rabbitmq_password }}@{{ api_endpoint }}:5672/' }
+  - { section: 'DEFAULT', option: 'debug', value: 'False' }
+  - { section: 'DEFAULT', option: 'log_dir', value: '/var/log/octavia' }
+  
+  # [api_settings] 段 - API 监听配置
+  - { section: 'api_settings', option: 'bind_host', value: '{{ ansible_host }}' }
+  - { section: 'api_settings', option: 'bind_port', value: '9876' }
+  - { section: 'api_settings', option: 'auth_strategy', value: 'keystone' }
+  
+  # [database] 段
+  - { section: 'database', option: 'connection', value: 'mysql+pymysql://octavia:{{ octavia_db_password }}@{{ api_endpoint }}/octavia' }
+  
+  # [keystone_authtoken] 段
+  - { section: 'keystone_authtoken', option: 'www_authenticate_uri', value: 'http://{{ api_endpoint }}:5000' }
+  - { section: 'keystone_authtoken', option: 'auth_url', value: 'http://{{ api_endpoint }}:5000' }
+  - { section: 'keystone_authtoken', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'keystone_authtoken', option: 'auth_type', value: 'password' }
+  - { section: 'keystone_authtoken', option: 'project_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'user_domain_name', value: 'Default' }
+  - { section: 'keystone_authtoken', option: 'project_name', value: 'service' }
+  - { section: 'keystone_authtoken', option: 'username', value: 'octavia' }
+  - { section: 'keystone_authtoken', option: 'password', value: '{{ octavia_password }}' }
+  
+  # [service_auth] 段
+  - { section: 'service_auth', option: 'auth_url', value: 'http://{{ api_endpoint }}:5000' }
+  - { section: 'service_auth', option: 'memcached_servers', value: '{{ memcached_servers }}' }
+  - { section: 'service_auth', option: 'auth_type', value: 'password' }
+  - { section: 'service_auth', option: 'project_domain_name', value: 'Default' }
+  - { section: 'service_auth', option: 'user_domain_name', value: 'Default' }
+  - { section: 'service_auth', option: 'project_name', value: 'service' }
+  - { section: 'service_auth', option: 'username', value: 'octavia' }
+  - { section: 'service_auth', option: 'password', value: '{{ octavia_password }}' }
+  
+  # [certificates] 段
+  - { section: 'certificates', option: 'ca_certificate', value: '/etc/octavia/certs/ca_01.pem' }
+  - { section: 'certificates', option: 'ca_private_key', value: '/etc/octavia/certs/private/cakey.pem' }
+  - { section: 'certificates', option: 'ca_private_key_passphrase', value: 'insecure-key-do-not-use-this-key' }
+  
+  # [haproxy_amphora] 段
+  - { section: 'haproxy_amphora', option: 'server_ca', value: '/etc/octavia/certs/ca_01.pem' }
+  - { section: 'haproxy_amphora', option: 'client_cert', value: '/etc/octavia/certs/client.cert-and-key.pem' }
+  - { section: 'haproxy_amphora', option: 'bind_host', value: '0.0.0.0' }
+  - { section: 'haproxy_amphora', option: 'bind_port', value: '9443' }
+  
+  # [health_manager] 段
+  # bind_ip: Use host IP when octavia_use_host_network=true, otherwise 0.0.0.0 for netns
+  - { section: 'health_manager', option: 'bind_ip', value: '{{ octavia_health_manager_bind_ip | default("0.0.0.0") }}' }
+  - { section: 'health_manager', option: 'bind_port', value: '5555' }
+  - { section: 'health_manager', option: 'heartbeat_key', value: 'insecure' }
+  # controller_ip_port_list: Required when using host network (Flat Provider)
+  - { section: 'health_manager', option: 'controller_ip_port_list', value: '{{ octavia_controller_ip_port_list | default("") }}' }
+  
+  # [controller_worker] 段
+  - { section: 'controller_worker', option: 'amp_image_tag', value: '{{ octavia_amp_image_tag }}' }
+  - { section: 'controller_worker', option: 'amp_ssh_key_name', value: '{{ octavia_amp_ssh_key_name }}' }
+  - { section: 'controller_worker', option: 'network_driver', value: 'allowed_address_pairs_driver' }
+  - { section: 'controller_worker', option: 'compute_driver', value: 'compute_nova_driver' }
+  - { section: 'controller_worker', option: 'amphora_driver', value: 'amphora_haproxy_rest_driver' }
+  - { section: 'controller_worker', option: 'loadbalancer_topology', value: 'SINGLE' }
+  
+  # [task_flow] 段
+  - { section: 'task_flow', option: 'engine', value: 'parallel' }
+  - { section: 'task_flow', option: 'max_workers', value: '5' }
+  
+  # [oslo_messaging] 段
+  - { section: 'oslo_messaging', option: 'topic', value: 'octavia_prov' }
+  
+  # [oslo_messaging_notifications] 段
+  - { section: 'oslo_messaging_notifications', option: 'driver', value: 'messagingv2' }
+  
+  # [house_keeping] 段
+  - { section: 'house_keeping', option: 'load_balancer_expiry_age', value: '604800' }
+  - { section: 'house_keeping', option: 'amphora_expiry_age', value: '604800' }
+  
+  # [amphora_agent] 段
+  - { section: 'amphora_agent', option: 'agent_server_ca', value: '/etc/octavia/certs/client_ca.pem' }
+  - { section: 'amphora_agent', option: 'agent_server_cert', value: '/etc/octavia/certs/server.pem' }
+  - { section: 'amphora_agent', option: 'agent_server_network_dir', value: '/etc/netns/amphora-haproxy/network/interfaces.d/' }
+  - { section: 'amphora_agent', option: 'agent_request_read_timeout', value: '180' }
+  
+  # [keepalived_vrrp] 段
+  - { section: 'keepalived_vrrp', option: 'vrrp_advert_int', value: '1' }
+  - { section: 'keepalived_vrrp', option: 'vrrp_check_interval', value: '5' }
+  - { section: 'keepalived_vrrp', option: 'vrrp_fail_count', value: '2' }
+  - { section: 'keepalived_vrrp', option: 'vrrp_success_count', value: '2' }
+  
+  # [nova] 段
+  - { section: 'nova', option: 'region_name', value: 'RegionOne' }
+  - { section: 'nova', option: 'endpoint_type', value: 'publicURL' }
+  
+  # [neutron] 段
+  - { section: 'neutron', option: 'region_name', value: 'RegionOne' }
+  - { section: 'neutron', option: 'endpoint_type', value: 'publicURL' }
+  
+  # [glance] 段
+  - { section: 'glance', option: 'region_name', value: 'RegionOne' }
+  - { section: 'glance', option: 'endpoint_type', value: 'publicURL' }
+
+# ==================== 版本特定配置 ====================
+# 从 vars/versions/*.yml 加载
+# 最终配置 = octavia_config_base + octavia_version_config
+
+octavia_config: "{{ octavia_config_base + (octavia_version_config | default([])) }}"

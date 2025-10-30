@@ -1,0 +1,29 @@
+---
+# Create Octavia database and user
+
+- name: Create Octavia database
+  mysql_db:
+    name: octavia
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+
+- name: Create Octavia database user
+  mysql_user:
+    name: octavia
+    password: "{{ octavia_db_password }}"
+    priv: 'octavia.*:ALL'
+    host: "{{ item }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+    login_unix_socket: /var/lib/mysql/mysql.sock
+    state: present
+  loop:
+    - localhost
+    - '%'
+  delegate_to: "{{ groups[mariadb_group][0] }}"
+  run_once: true
+  no_log: true

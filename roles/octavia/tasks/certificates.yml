@@ -1,0 +1,47 @@
+---
+# Generate certificates for Octavia
+
+- name: Create Octavia certificate directory
+  file:
+    path: /etc/octavia/certs
+    state: directory
+    owner: octavia
+    group: octavia
+    mode: '0750'
+
+- name: Create Octavia private key directory
+  file:
+    path: /etc/octavia/certs/private
+    state: directory
+    owner: octavia
+    group: octavia
+    mode: '0750'
+
+- name: Copy certificate generation script
+  copy:
+    src: generate_certs.sh
+    dest: /tmp/generate_octavia_certs.sh
+    mode: '0755'
+
+- name: Check if CA certificate already exists
+  stat:
+    path: /etc/octavia/certs/ca_01.pem
+  register: ca_cert_check
+
+- name: Generate Octavia certificates
+  shell: /tmp/generate_octavia_certs.sh
+  args:
+    executable: /bin/bash
+  when: not ca_cert_check.stat.exists
+  register: cert_generation
+
+- name: Remove certificate generation script
+  file:
+    path: /tmp/generate_octavia_certs.sh
+    state: absent
+
+- name: Display certificate generation status
+  debug:
+    msg:
+      - "Certificates: {{ 'Generated' if cert_generation is defined and cert_generation.changed else 'Already exist' }}"
+      - "Location: /etc/octavia/certs/"

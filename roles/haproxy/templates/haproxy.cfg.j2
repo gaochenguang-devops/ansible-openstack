@@ -270,6 +270,20 @@ listen heat_cfn_api
 {% endif %}
 
 #---------------------------------------------------------------------
+# Octavia API 负载均衡
+#---------------------------------------------------------------------
+listen octavia_api
+    bind {{ vip_address }}:9876
+    balance source
+    option tcpka
+    option tcplog
+{% if 'octavia' in groups %}
+{% for host in groups['octavia'] %}
+    server {{ hostvars[host]['inventory_hostname'] }} {{ hostvars[host]['ansible_host'] }}:9876 check inter 2000 rise 2 fall 5
+{% endfor %}
+{% endif %}
+
+#---------------------------------------------------------------------
 # Horizon 负载均衡
 #---------------------------------------------------------------------
 listen horizon

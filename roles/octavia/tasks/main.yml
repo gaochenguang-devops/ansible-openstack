@@ -1,0 +1,77 @@
+---
+# Octavia Deployment Main Tasks
+
+- name: Display Octavia deployment information
+  debug:
+    msg:
+      - "=========================================="
+      - "Octavia Load Balancing Service Deployment"
+      - "=========================================="
+      - "OpenStack Version: {{ openstack_release }}"
+      - "Octavia replaces deprecated LBaaS v2"
+      - "=========================================="
+
+- name: Determine MariaDB host group
+  set_fact:
+    mariadb_group: "{{ 'mariadb' if 'mariadb' in groups else 'octavia' }}"
+  run_once: true
+
+# Step 1: Database setup
+- name: Setup Octavia database
+  include_tasks: database.yml
+
+# Step 2: Install packages
+- name: Install Octavia packages
+  include_tasks: install.yml
+
+# Step 3: Keystone setup
+- name: Setup Octavia service in Keystone
+  include_tasks: keystone.yml
+  when: inventory_hostname == groups['octavia'][0]
+
+# Step 4: Update Neutron for Octavia
+- name: Update Neutron configuration for Octavia
+  include_tasks: update_neutron.yml
+  when: inventory_hostname == groups['octavia'][0]
+
+# Step 5: Prepare Amphora resources
+- name: Prepare Amphora image and resources
+  include_tasks: amphora.yml
+  when: inventory_hostname == groups['octavia'][0]
+
+# Step 6: Generate certificates
+- name: Generate Octavia certificates
+  include_tasks: certificates.yml
+
+# Step 7: Configure Octavia
+- name: Configure Octavia services
+  include_tasks: configure.yml
+
+# Step 8: Start services
+- name: Start Octavia services
+  include_tasks: services.yml
+
+# Step 9: Verify deployment
+- name: Verify Octavia deployment
+  include_tasks: verify.yml
+  when: inventory_hostname == groups['octavia'][0]
+
+- name: Display Octavia deployment completion
+  debug:
+    msg:
+      - "=========================================="
+      - "✅ Octavia Deployment Complete"
+      - "=========================================="
+      - "API Endpoint: http://{{ api_endpoint }}:9876"
+      - "Dashboard: http://{{ api_endpoint }}/dashboard"
+      - ""
+      - "Verification Commands:"
+      - "  openstack loadbalancer list"
+      - "  openstack loadbalancer amphora list"
+      - ""
+      - "Next Steps:"
+      - "  1. Create a test load balancer"
+      - "  2. Check Amphora instances"
+      - "  3. Configure monitoring"
+      - "=========================================="
+  when: inventory_hostname == groups['octavia'][0]

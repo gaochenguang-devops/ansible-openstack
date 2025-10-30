@@ -1,0 +1,74 @@
+---
+# Neutron FWaaS Dashboard Plugin Installation
+
+- name: 检查 FWaaS Dashboard 面板文件是否已存在
+  stat:
+    path: /usr/share/openstack-dashboard/openstack_dashboard/enabled/_1481_project_firewalls_panel.py
+  register: fwaas_panel_file
+  when: neutron_enable_fwaas | default(false)
+
+- name: 安装 Neutron FWaaS Dashboard 插件（尝试 YUM）
+  yum:
+    name:
+      - python-neutron-fwaas-dashboard
+      - python2-neutron-fwaas-dashboard
+    state: present
+  ignore_errors: yes
+  when: 
+    - neutron_enable_fwaas | default(false)
+    - not fwaas_panel_file.stat.exists | default(false)
+  register: fwaas_ui_install_yum
+
+- name: 确保 pip3 已安装（FWaaS）
+  yum:
+    name:
+      - python3-pip
+    state: present
+  when:
+    - neutron_enable_fwaas | default(false)
+    - openstack_release in ['stein', 'rocky', 'queens']
+  ignore_errors: yes
+
+- name: 设置 FWaaS Dashboard 版本映射
+  set_fact:
+    fwaas_dashboard_version:
+      queens: "1.0.0"
+      rocky: "1.0.0"
+      stein: "2.0.0"
+      train: "3.0.0"
+  when: neutron_enable_fwaas | default(false)
+
+- name: 通过 PIP3 安装 FWaaS Dashboard（使用国内镜像加速，指定版本）
+  pip:
+    name: "neutron-fwaas-dashboard=={{ fwaas_dashboard_version[openstack_release] }}"
+    state: present
+    executable: pip3
+    extra_args: "-i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com"
+  when:
+    - neutron_enable_fwaas | default(false)
+    - openstack_release in ['stein', 'rocky', 'queens']
+    - fwaas_ui_install_yum is defined
+    - fwaas_ui_install_yum.failed | default(false)
+  register: fwaas_ui_install_pip
+  ignore_errors: yes
+
+- name: 收集并启用 FWaaS Dashboard 静态文件
+  shell: |
+    /usr/share/openstack-dashboard/manage.py collectstatic --noinput
+    /usr/share/openstack-dashboard/manage.py compress --force
+  args:
+    executable: /bin/bash
+  when:
+    - neutron_enable_fwaas | default(false)
+    - fwaas_ui_install_pip is defined
+    - fwaas_ui_install_pip.changed | default(false)
+  ignore_errors: yes
+
+- name: 显示 FWaaS UI 配置结果
+  debug:
+    msg:
+      - "FWaaS 启用: {{ neutron_enable_fwaas | default(false) }}"
+      - "OpenStack 版本: {{ openstack_release }}"
+      - "面板文件状态: {{ 'Already exists' if fwaas_panel_file.stat.exists | default(false) else 'Created manually' }}"
+      - "说明: Stein 版本的 FWaaS Dashboard 可能需要手动启用面板"
+  when: neutron_enable_fwaas | default(false)

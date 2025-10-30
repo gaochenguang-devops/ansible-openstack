@@ -1,0 +1,133 @@
+---
+# Neutron FWaaS (Firewall as a Service) Installation
+
+- name: Install Neutron FWaaS packages
+  yum:
+    name:
+      - openstack-neutron-fwaas
+      - python-neutron-fwaas
+    state: present
+
+- name: Get current service_plugins
+  shell: grep "^service_plugins" /etc/neutron/neutron.conf | cut -d= -f2 | tr -d ' '
+  register: current_plugins
+  changed_when: false
+  failed_when: false
+
+- name: Configure FWaaS service plugin
+  ini_file:
+    path: /etc/neutron/neutron.conf
+    section: DEFAULT
+    option: service_plugins
+    value: "{{ (current_plugins.stdout.split(',') + ['firewall_v2']) | unique | join(',') if current_plugins.stdout else 'router,firewall_v2' }}"
+    backup: yes
+  notify: restart neutron-server
+  when: "'firewall' not in (current_plugins.stdout | default(''))"
+
+- name: Ensure service_providers section exists
+  lineinfile:
+    path: /etc/neutron/neutron.conf
+    line: "[service_providers]"
+    insertafter: EOF
+    backup: yes
+  notify: restart neutron-server
+
+- name: Configure FWaaS service provider in neutron.conf
+  lineinfile:
+    path: /etc/neutron/neutron.conf
+    line: "service_provider = FIREWALL_V2:fwaas_db:neutron_fwaas.services.firewall.service_drivers.agents.agents.FirewallAgentDriver:default"
+    insertafter: '^\[service_providers\]'
+    backup: yes
+    state: present
+  notify: restart neutron-server
+
+- name: Configure FWaaS driver
+  ini_file:
+    path: /etc/neutron/fwaas_driver.ini
+    section: fwaas
+    option: driver
+    value: "neutron_fwaas.services.firewall.service_drivers.agents.agents.FirewallAgentDriver"
+    create: yes
+  notify: restart neutron-l3-agent
+
+- name: Configure FWaaS agent version
+  ini_file:
+    path: /etc/neutron/fwaas_driver.ini
+    section: fwaas
+    option: agent_version
+    value: "v2"
+    create: yes
+  notify: restart neutron-l3-agent
+
+- name: Configure FWaaS agent enabled
+  ini_file:
+    path: /etc/neutron/fwaas_driver.ini
+    section: fwaas
+    option: enabled
+    value: "True"
+    create: yes
+  notify: restart neutron-l3-agent
+
+- name: Link FWaaS driver config to L3 agent config dir
+  file:
+    src: /etc/neutron/fwaas_driver.ini
+    dest: /etc/neutron/conf.d/neutron-l3-agent/fwaas_driver.ini
+    state: link
+  when: neutron_is_network | default(false)
+  ignore_errors: yes
+
+- name: Create FWaaS database tables
+  shell: |
+    neutron-db-manage --subproject neutron-fwaas upgrade head
+  args:
+    executable: /bin/bash
+  when: inventory_hostname == groups['neutron_controller'][0]
+  register: fwaas_db_sync
+  changed_when: "'Running upgrade' in fwaas_db_sync.stdout"
+  failed_when: false
+
+- name: Enable FWaaS extension in ML2
+  ini_file:
+    path: /etc/neutron/plugins/ml2/ml2_conf.ini
+    section: ml2
+    option: extension_drivers
+    value: "port_security,fwaas_v2"
+    backup: yes
+  notify: restart neutron-server
+
+- name: Restart Neutron services for FWaaS
+  systemd:
+    name: "{{ item }}"
+    state: restarted
+    enabled: yes
+  loop:
+    - neutron-server
+  when: neutron_is_controller | bool
+
+- name: Restart L3 agent for FWaaS
+  systemd:
+    name: neutron-l3-agent
+    state: restarted
+    enabled: yes
+  when: neutron_is_network | bool
+
+- name: Verify FWaaS installation
+  shell: |
+    source /root/admin-openrc
+    openstack extension list --network | grep -i firewall
+  args:
+    executable: /bin/bash
+  register: fwaas_verify
+  changed_when: false
+  failed_when: false
+  when: inventory_hostname == groups['neutron_controller'][0]
+
+- name: Display FWaaS status
+  debug:
+    msg:
+      - "FWaaS 安装完成！"
+      - "验证结果: {{ 'Success' if fwaas_verify.rc == 0 else 'Failed' }}"
+      - "可用的 FWaaS 扩展: {{ fwaas_verify.stdout_lines | default([]) }}"
+  when: 
+    - inventory_hostname == groups['neutron_controller'][0]
+    - fwaas_verify is defined
